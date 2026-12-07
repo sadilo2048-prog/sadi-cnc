@@ -45,12 +45,12 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/occt-install" \
             -DBUILD_LIBRARY_TYPE=Shared \
-            -DBUILD_MODULE_FoundationClasses=OFF \
-            -DBUILD_MODULE_ModelingData=OFF \
-            -DBUILD_MODULE_ModelingAlgorithms=OFF \
+            -DBUILD_MODULE_FoundationClasses=ON \
+            -DBUILD_MODULE_ModelingData=ON \
+            -DBUILD_MODULE_ModelingAlgorithms=ON \
             -DBUILD_MODULE_Visualization=OFF \
             -DBUILD_MODULE_ApplicationFramework=OFF \
-            -DBUILD_MODULE_DataExchange=OFF \
+            -DBUILD_MODULE_DataExchange=ON \
             -DBUILD_MODULE_Draw=OFF \
             -DBUILD_ADDITIONAL_TOOLKITS="TKSTEP;TKMesh" \
             -DBUILD_USE_PCH=OFF \
