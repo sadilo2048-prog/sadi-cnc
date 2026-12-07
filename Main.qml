@@ -23,7 +23,7 @@ ApplicationWindow {
         projectsModel.clear()
         const items = projectStore.listProjects()
         for (let i = 0; i < items.length; ++i)
-            projectsModel.append(items[i])
+            projectsModel.append({ projectId: items[i].id, name: items[i].name, updatedAt: items[i].updatedAt })
     }
 
     function setActiveProject(project) {
@@ -410,7 +410,7 @@ ApplicationWindow {
                 spacing: 8
                 model: projectsModel
                 delegate: Rectangle {
-                    required property string id
+                    required property string projectId
                     required property string name
                     required property string updatedAt
                     width: ListView.view.width
@@ -431,7 +431,7 @@ ApplicationWindow {
                         }
                         Button {
                             text: "بازکردن"
-                            onClicked: window.openSavedProject(id)
+                            onClicked: window.openSavedProject(projectId)
                         }
                     }
                 }
