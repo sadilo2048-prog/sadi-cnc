@@ -5,7 +5,6 @@
     <application
         android:name="org.qtproject.qt.android.bindings.QtApplication"
         android:label="Sadi CNC Professional"
-        android:icon="@drawable/icon"
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
         android:supportsRtl="true">
