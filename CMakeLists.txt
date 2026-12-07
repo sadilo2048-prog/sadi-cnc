@@ -1,0 +1,34 @@
+cmake_minimum_required(VERSION 3.21)
+
+project(SadiCNC VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick)
+
+qt_standard_project_setup(REQUIRES 6.8)
+
+qt_add_executable(sadi-cnc
+    main.cpp
+)
+
+qt_add_qml_module(sadi-cnc
+    URI SadiCNC
+    VERSION 1.0
+    QML_FILES
+        Main.qml
+)
+
+set_target_properties(sadi-cnc PROPERTIES
+    OUTPUT_NAME "SadiCNC"
+)
+
+if(ANDROID)
+    set_property(TARGET sadi-cnc PROPERTY
+        QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+    )
+endif()
+
+qt_finalize_executable(sadi-cnc)
