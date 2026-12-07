@@ -4,6 +4,8 @@
 #include <QPolygonF>
 #include <QLinearGradient>
 #include <QVector>
+#include <QtMath>
+#include <utility>
 #include <algorithm>
 #include <array>
 #include <cmath>
