@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Quick)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Gui Quick)
 
 qt_standard_project_setup(REQUIRES 6.8)
 
@@ -21,6 +21,12 @@ qt_add_qml_module(sadi-cnc
         Main.qml
 )
 
+target_link_libraries(sadi-cnc
+    PRIVATE
+        Qt6::Gui
+        Qt6::Quick
+)
+
 set_target_properties(sadi-cnc PROPERTIES
     OUTPUT_NAME "SadiCNC"
 )
@@ -30,5 +36,3 @@ if(ANDROID)
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
     )
 endif()
-
-qt_finalize_executable(sadi-cnc)
