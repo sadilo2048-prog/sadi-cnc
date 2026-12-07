@@ -1,6 +1,9 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QCoreApplication>
+#include <QQmlContext>
+
+#include "ProjectStore.h"
 
 int main(int argc, char *argv[])
 {
@@ -9,7 +12,10 @@ int main(int argc, char *argv[])
     QCoreApplication::setApplicationName(QStringLiteral("Sadi CNC"));
     QCoreApplication::setOrganizationName(QStringLiteral("Sadi"));
 
+    ProjectStore projectStore;
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("projectStore"), &projectStore);
+
     const QUrl mainUrl(QStringLiteral("qrc:/qt/qml/SadiCNC/Main.qml"));
 
     QObject::connect(
