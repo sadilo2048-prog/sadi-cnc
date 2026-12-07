@@ -3,6 +3,7 @@ name: Build OCCT for Android
 on:
   push:
     branches:
+      - main
       - feature/occt-android-build
   workflow_dispatch:
 
