@@ -70,8 +70,8 @@ jobs:
         run: |
           set -e
           find occt-install -type f -name 'libTK*.so' | sort
-          test -f "$(find occt-install -type f -name 'libTKSTEP.so' -print -quit)"
-          test -f "$(find occt-install -type f -name 'libTKMesh.so' -print -quit)"
+          test -f "occt-install/lib/libTKDESTEP.so"
+          test -f "occt-install/lib/libTKMesh.so"
           mkdir -p occt-install/licenses
           cp third_party/occt/LICENSE_LGPL_21.txt occt-install/licenses/
           cp third_party/occt/OCCT_LGPL_EXCEPTION.txt occt-install/licenses/
