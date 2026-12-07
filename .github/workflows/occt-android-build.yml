@@ -1,0 +1,83 @@
+name: Build OCCT for Android
+
+on:
+  push:
+    branches:
+      - feature/occt-android-build
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-occt-android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout Sadi CNC
+        uses: actions/checkout@v4
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018"
+
+      - name: Export Android NDK paths
+        run: |
+          echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Checkout pinned OCCT source
+        uses: actions/checkout@v4
+        with:
+          repository: Open-Cascade-SAS/OCCT
+          ref: V8_0_1
+          path: third_party/occt
+
+      - name: Configure OCCT for Android arm64
+        run: |
+          cmake -S third_party/occt -B build-occt-android \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_shared \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/occt-install" \
+            -DBUILD_LIBRARY_TYPE=Shared \
+            -DBUILD_MODULE_FoundationClasses=OFF \
+            -DBUILD_MODULE_ModelingData=OFF \
+            -DBUILD_MODULE_ModelingAlgorithms=OFF \
+            -DBUILD_MODULE_Visualization=OFF \
+            -DBUILD_MODULE_ApplicationFramework=OFF \
+            -DBUILD_MODULE_DataExchange=OFF \
+            -DBUILD_MODULE_Draw=OFF \
+            -DBUILD_ADDITIONAL_TOOLKITS="TKSTEP;TKMesh" \
+            -DBUILD_USE_PCH=OFF \
+            -DBUILD_YACCLEX=OFF \
+            -DBUILD_GTEST=OFF \
+            -DBUILD_DOC_Overview=OFF \
+            -DBUILD_DOC_RefMan=OFF
+
+      - name: Build and install OCCT
+        run: |
+          cmake --build build-occt-android --parallel 4
+          cmake --install build-occt-android
+
+      - name: Verify STEP and mesh libraries
+        run: |
+          set -e
+          find occt-install -type f -name 'libTK*.so' | sort
+          test -f "$(find occt-install -type f -name 'libTKSTEP.so' -print -quit)"
+          test -f "$(find occt-install -type f -name 'libTKMesh.so' -print -quit)"
+          mkdir -p occt-install/licenses
+          cp third_party/occt/LICENSE_LGPL_21.txt occt-install/licenses/
+          cp third_party/occt/OCCT_LGPL_EXCEPTION.txt occt-install/licenses/
+
+      - name: Upload OCCT Android arm64 libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: occt-8.0.1-android-arm64
+          path: occt-install/
+          if-no-files-found: error
+          retention-days: 14
