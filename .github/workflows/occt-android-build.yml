@@ -55,7 +55,6 @@ jobs:
             -DBUILD_MODULE_Draw=OFF \
             -DUSE_FREETYPE=OFF \
             -DUSE_TK=OFF \
-            -DBUILD_ADDITIONAL_TOOLKITS="TKSTEP;TKMesh" \
             -DBUILD_USE_PCH=OFF \
             -DBUILD_YACCLEX=OFF \
             -DBUILD_GTEST=OFF \
