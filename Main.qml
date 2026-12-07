@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import SadiCNC 1.0
 
 ApplicationWindow {
     id: window
@@ -271,10 +272,31 @@ ApplicationWindow {
             }
 
             Text {
-                text: "قابلیت‌های در حال توسعه"
+                text: "ابزارهای طراحی"
                 color: "#F4F1EA"
                 font.pixelSize: 17
                 font.bold: true
+            }
+
+            Button {
+                text: "بازکردن نمایشگر سه‌بعدی"
+                Layout.fillWidth: true
+                implicitHeight: 50
+                background: Rectangle {
+                    radius: 12
+                    color: "#2A261F"
+                    border.color: window.gold
+                    border.width: 1
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#F0D8AD"
+                    font.pixelSize: 14
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: viewerDialog.open()
             }
 
             GridLayout {
@@ -285,7 +307,7 @@ ApplicationWindow {
 
                 Repeater {
                     model: [
-                        { title: "مدل سه‌بعدی", detail: "نمایش و بررسی قطعه", symbol: "3D" },
+                        { title: "نمایشگر سه‌بعدی", detail: "چرخش، بزرگ‌نمایی و جابه‌جایی", symbol: "3D" },
                         { title: "فایل‌های CAD", detail: "ورود STEP و DXF", symbol: "CAD" },
                         { title: "آماده‌سازی CAM", detail: "خام‌قطعه و ابزار", symbol: "CAM" },
                         { title: "تنظیمات ماشین", detail: "محورها و کنترلر", symbol: "CNC" }
@@ -502,4 +524,140 @@ ApplicationWindow {
             border.color: window.gold
         }
     }
+    Dialog {
+        id: viewerDialog
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(window.width - 20, 720)
+        height: Math.min(window.height - 70, 760)
+        title: "نمایشگر سه‌بعدی"
+        standardButtons: Dialog.Close
+
+        contentItem: ColumnLayout {
+            spacing: 10
+
+            Text {
+                Layout.fillWidth: true
+                text: "مدل مرجع آزمایشی — برای چرخاندن، انگشت را روی مدل بکش."
+                color: "#B7C0C9"
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 300
+                radius: 14
+                color: "#0D1116"
+                border.color: window.line
+                clip: true
+
+                MeshView {
+                    id: meshView
+                    anchors.fill: parent
+                    anchors.margins: 1
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton
+                    property real previousX: 0
+                    property real previousY: 0
+
+                    onPressed: {
+                        previousX = mouse.x
+                        previousY = mouse.y
+                    }
+
+                    onPositionChanged: {
+                        if (!pressed)
+                            return
+                        const dx = mouse.x - previousX
+                        const dy = mouse.y - previousY
+                        meshView.rotationY += dx * 0.65
+                        meshView.rotationX = Math.max(-82, Math.min(82, meshView.rotationX + dy * 0.65))
+                        previousX = mouse.x
+                        previousY = mouse.y
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                Button {
+                    text: "−"
+                    Layout.fillWidth: true
+                    implicitHeight: 42
+                    onClicked: meshView.zoomFactor = Math.max(0.45, meshView.zoomFactor - 0.15)
+                }
+                Text {
+                    text: Math.round(meshView.zoomFactor * 100) + "%"
+                    color: "#F0E4CC"
+                    font.pixelSize: 12
+                    Layout.minimumWidth: 42
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Button {
+                    text: "+"
+                    Layout.fillWidth: true
+                    implicitHeight: 42
+                    onClicked: meshView.zoomFactor = Math.min(3.2, meshView.zoomFactor + 0.15)
+                }
+                Button {
+                    text: "بازنشانی نما"
+                    Layout.fillWidth: true
+                    implicitHeight: 42
+                    onClicked: meshView.resetView()
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Button {
+                    text: "←"
+                    Layout.fillWidth: true
+                    implicitHeight: 40
+                    onClicked: meshView.panX -= 24
+                }
+                Button {
+                    text: "↑"
+                    Layout.fillWidth: true
+                    implicitHeight: 40
+                    onClicked: meshView.panY -= 24
+                }
+                Button {
+                    text: "↓"
+                    Layout.fillWidth: true
+                    implicitHeight: 40
+                    onClicked: meshView.panY += 24
+                }
+                Button {
+                    text: "→"
+                    Layout.fillWidth: true
+                    implicitHeight: 40
+                    onClicked: meshView.panX += 24
+                }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: "چرخش: کشیدن روی مدل  •  بزرگ‌نمایی و جابه‌جایی: دکمه‌ها"
+                color: window.muted
+                font.pixelSize: 10
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+            }
+        }
+
+        background: Rectangle {
+            color: "#20262D"
+            radius: 14
+            border.color: window.gold
+        }
+    }
+
 }

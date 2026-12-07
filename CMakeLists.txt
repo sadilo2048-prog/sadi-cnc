@@ -14,6 +14,8 @@ qt_add_executable(sadi-cnc
     main.cpp
     ProjectStore.h
     ProjectStore.cpp
+    MeshView.h
+    MeshView.cpp
 )
 
 qt_add_qml_module(sadi-cnc

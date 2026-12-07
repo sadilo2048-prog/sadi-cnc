@@ -4,6 +4,9 @@
 #include <QQmlContext>
 
 #include "ProjectStore.h"
+#include "MeshView.h"
+
+#include <qqml.h>
 
 int main(int argc, char *argv[])
 {
@@ -11,6 +14,8 @@ int main(int argc, char *argv[])
 
     QCoreApplication::setApplicationName(QStringLiteral("Sadi CNC"));
     QCoreApplication::setOrganizationName(QStringLiteral("Sadi"));
+
+    qmlRegisterType<MeshView>("SadiCNC", 1, 0, "MeshView");
 
     ProjectStore projectStore;
     QQmlApplicationEngine engine;
