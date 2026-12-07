@@ -10,12 +10,44 @@ ApplicationWindow {
     title: "Sadi CNC Professional"
     color: "#101317"
 
-    property int selectedTab: 0
+    property color gold: "#D6AD62"
+    property color panel: "#1A2026"
+    property color muted: "#8D98A4"
+    property color line: "#303943"
+    property string activeProjectId: ""
+    property string activeProjectName: ""
+    property string activeCreatedAt: ""
+    property string activeUpdatedAt: ""
 
-    readonly property color gold: "#D6AD62"
-    readonly property color panel: "#1A2026"
-    readonly property color muted: "#8D98A4"
-    readonly property color line: "#303943"
+    function refreshProjects() {
+        projectsModel.clear()
+        const items = projectStore.listProjects()
+        for (let i = 0; i < items.length; ++i)
+            projectsModel.append(items[i])
+    }
+
+    function setActiveProject(project) {
+        if (!project || !project.id)
+            return
+        activeProjectId = project.id
+        activeProjectName = project.name
+        activeCreatedAt = project.createdAt
+        activeUpdatedAt = project.updatedAt
+    }
+
+    function openSavedProject(projectId) {
+        const project = projectStore.openProject(projectId)
+        if (project && project.id) {
+            setActiveProject(project)
+            projectListDialog.close()
+        }
+    }
+
+    ListModel {
+        id: projectsModel
+    }
+
+    Component.onCompleted: refreshProjects()
 
     header: Rectangle {
         color: "#151A20"
@@ -36,7 +68,6 @@ ApplicationWindow {
                 color: "#29251E"
                 border.color: window.gold
                 border.width: 1
-
                 Text {
                     anchors.centerIn: parent
                     text: "S"
@@ -49,7 +80,6 @@ ApplicationWindow {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 2
-
                 Text {
                     text: "SADI CNC"
                     color: "#F2F3F4"
@@ -57,7 +87,6 @@ ApplicationWindow {
                     font.bold: true
                     font.letterSpacing: 1.5
                 }
-
                 Text {
                     text: "PROFESSIONAL  •  ANDROID"
                     color: window.muted
@@ -72,11 +101,10 @@ ApplicationWindow {
                 border.color: "#435A49"
                 implicitWidth: statusLabel.implicitWidth + 18
                 implicitHeight: 28
-
                 Text {
                     id: statusLabel
                     anchors.centerIn: parent
-                    text: "آزمایشی"
+                    text: "نسخه ۰٫۲"
                     color: "#A8C9AE"
                     font.pixelSize: 11
                 }
@@ -84,204 +112,390 @@ ApplicationWindow {
         }
     }
 
-    ColumnLayout {
+    ScrollView {
         anchors.fill: parent
-        anchors.margins: 18
-        spacing: 16
+        contentWidth: availableWidth
+        clip: true
 
         ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 5
-
-            Text {
-                text: "میز کار"
-                color: "#F4F1EA"
-                font.pixelSize: 27
-                font.bold: true
-            }
-
-            Text {
-                text: "محیط یکپارچه طراحی و آماده‌سازی ماشین‌کاری"
-                color: window.muted
-                font.pixelSize: 13
-                wrapMode: Text.WordWrap
-                Layout.fillWidth: true
-            }
-        }
-
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 176
-            radius: 18
-            color: window.panel
-            border.color: window.line
+            width: parent.width
+            anchors.margins: 18
+            spacing: 16
 
             ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 18
-                spacing: 10
-
-                RowLayout {
-                    Layout.fillWidth: true
-
-                    Text {
-                        text: "پروژه فعال"
-                        color: window.muted
-                        font.pixelSize: 12
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    Text {
-                        text: "نسخه 0.1"
-                        color: window.gold
-                        font.pixelSize: 11
-                    }
-                }
-
+                Layout.fillWidth: true
+                spacing: 5
                 Text {
-                    text: "هنوز پروژه‌ای باز نشده"
-                    color: "#F0F1F2"
-                    font.pixelSize: 19
+                    text: "میز کار"
+                    color: "#F4F1EA"
+                    font.pixelSize: 27
                     font.bold: true
                 }
-
                 Text {
-                    text: "در نسخه‌های بعدی می‌توانی مدل سه‌بعدی قطعه را وارد و تنظیمات ماشین‌کاری را تعریف کنی."
+                    text: "مدیریت پروژه‌های طراحی و آماده‌سازی ماشین‌کاری"
                     color: window.muted
-                    font.pixelSize: 12
+                    font.pixelSize: 13
                     wrapMode: Text.WordWrap
                     Layout.fillWidth: true
                 }
-
-                Item { Layout.fillHeight: true }
-
-                Button {
-                    text: "ایجاد پروژه جدید"
-                    Layout.fillWidth: true
-                    implicitHeight: 46
-
-                    background: Rectangle {
-                        radius: 11
-                        color: window.gold
-                    }
-
-                    contentItem: Text {
-                        text: parent.text
-                        color: "#17191C"
-                        font.pixelSize: 14
-                        font.bold: true
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-
-                    onClicked: infoDialog.open()
-                }
             }
-        }
 
-        Text {
-            text: "ابزارهای اصلی"
-            color: "#F4F1EA"
-            font.pixelSize: 17
-            font.bold: true
-        }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: activeProjectId.length > 0 ? 214 : 190
+                radius: 18
+                color: window.panel
+                border.color: window.line
 
-        GridLayout {
-            Layout.fillWidth: true
-            columns: 2
-            rowSpacing: 12
-            columnSpacing: 12
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 18
+                    spacing: 10
 
-            Repeater {
-                model: [
-                    { title: "مدل سه‌بعدی", detail: "نمایش و بررسی قطعه", symbol: "3D" },
-                    { title: "فایل‌های CAD", detail: "ورود STEP و DXF", symbol: "CAD" },
-                    { title: "آماده‌سازی CAM", detail: "خام‌قطعه و ابزار", symbol: "CAM" },
-                    { title: "تنظیمات ماشین", detail: "محورها و کنترلر", symbol: "CNC" }
-                ]
-
-                delegate: Rectangle {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 112
-                    radius: 15
-                    color: window.panel
-                    border.color: window.line
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 13
-                        spacing: 7
-
+                    RowLayout {
+                        Layout.fillWidth: true
                         Text {
-                            text: modelData.symbol
-                            color: window.gold
-                            font.pixelSize: 18
-                            font.bold: true
-                        }
-
-                        Text {
-                            text: modelData.title
-                            color: "#F0F1F2"
-                            font.pixelSize: 13
-                            font.bold: true
-                        }
-
-                        Text {
-                            text: modelData.detail
+                            text: "پروژه فعال"
                             color: window.muted
+                            font.pixelSize: 12
+                        }
+                        Item { Layout.fillWidth: true }
+                        Text {
+                            text: activeProjectId.length > 0 ? "ذخیره‌شده روی گوشی" : "بدون پروژه"
+                            color: window.gold
                             font.pixelSize: 10
                         }
                     }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: activeProjectId.length > 0 ? activeProjectName : "هنوز پروژه‌ای باز نشده"
+                        color: "#F0F1F2"
+                        font.pixelSize: 20
+                        font.bold: true
+                        elide: Text.ElideRight
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: activeProjectId.length > 0
+                              ? "شناسه پروژه: " + activeProjectId.substring(0, 8)
+                              : "یک پروژه بساز تا اطلاعات پایه آن به‌صورت محلی در گوشی ذخیره شود."
+                        color: window.muted
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Item { Layout.fillHeight: true }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Button {
+                            text: "پروژه جدید"
+                            Layout.fillWidth: true
+                            implicitHeight: 46
+                            background: Rectangle {
+                                radius: 11
+                                color: window.gold
+                            }
+                            contentItem: Text {
+                                text: parent.text
+                                color: "#17191C"
+                                font.pixelSize: 13
+                                font.bold: true
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            onClicked: {
+                                newProjectName.text = ""
+                                createProjectDialog.open()
+                            }
+                        }
+
+                        Button {
+                            text: "پروژه‌های من"
+                            Layout.fillWidth: true
+                            implicitHeight: 46
+                            background: Rectangle {
+                                radius: 11
+                                color: "#29313A"
+                                border.color: window.gold
+                            }
+                            contentItem: Text {
+                                text: parent.text
+                                color: "#F0E4CC"
+                                font.pixelSize: 13
+                                font.bold: true
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            onClicked: {
+                                refreshProjects()
+                                projectListDialog.open()
+                            }
+                        }
+                    }
+
+                    Button {
+                        visible: activeProjectId.length > 0
+                        text: "ثبت آخرین تغییر / ذخیره پروژه"
+                        Layout.fillWidth: true
+                        implicitHeight: 38
+                        background: Rectangle {
+                            radius: 9
+                            color: "#202A25"
+                            border.color: "#435A49"
+                        }
+                        contentItem: Text {
+                            text: parent.text
+                            color: "#B8D5BD"
+                            font.pixelSize: 12
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        onClicked: {
+                            if (projectStore.touchProject(activeProjectId)) {
+                                const project = projectStore.openProject(activeProjectId)
+                                setActiveProject(project)
+                                refreshProjects()
+                                saveMessage.text = "اطلاعات پروژه ذخیره شد."
+                            } else {
+                                saveMessage.text = "ذخیره پروژه ناموفق بود."
+                            }
+                            saveNotice.open()
+                        }
+                    }
                 }
             }
-        }
-
-        Item { Layout.fillHeight: true }
-
-        Rectangle {
-            Layout.fillWidth: true
-            height: 1
-            color: window.line
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
 
             Text {
-                text: "SADI CNC"
-                color: window.gold
-                font.pixelSize: 10
+                text: "قابلیت‌های در حال توسعه"
+                color: "#F4F1EA"
+                font.pixelSize: 17
                 font.bold: true
             }
 
-            Item { Layout.fillWidth: true }
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                rowSpacing: 12
+                columnSpacing: 12
+
+                Repeater {
+                    model: [
+                        { title: "مدل سه‌بعدی", detail: "نمایش و بررسی قطعه", symbol: "3D" },
+                        { title: "فایل‌های CAD", detail: "ورود STEP و DXF", symbol: "CAD" },
+                        { title: "آماده‌سازی CAM", detail: "خام‌قطعه و ابزار", symbol: "CAM" },
+                        { title: "تنظیمات ماشین", detail: "محورها و کنترلر", symbol: "CNC" }
+                    ]
+                    delegate: Rectangle {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 112
+                        radius: 15
+                        color: window.panel
+                        border.color: window.line
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 13
+                            spacing: 7
+                            Text {
+                                text: modelData.symbol
+                                color: window.gold
+                                font.pixelSize: 18
+                                font.bold: true
+                            }
+                            Text {
+                                text: modelData.title
+                                color: "#F0F1F2"
+                                font.pixelSize: 13
+                                font.bold: true
+                            }
+                            Text {
+                                text: modelData.detail
+                                color: window.muted
+                                font.pixelSize: 10
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                height: 1
+                color: window.line
+            }
 
             Text {
-                text: "ساخت مرحله‌ای • ایمنی در اولویت"
+                Layout.fillWidth: true
+                text: "SADI CNC  •  توسعه مرحله‌ای؛ ایمنی در اولویت"
                 color: window.muted
                 font.pixelSize: 10
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
             }
         }
     }
 
     Dialog {
-        id: infoDialog
+        id: createProjectDialog
         modal: true
         anchors.centerIn: parent
-        width: Math.min(window.width - 36, 340)
-        title: "شروع پروژه"
-        standardButtons: Dialog.Ok
+        width: Math.min(window.width - 36, 360)
+        title: "ایجاد پروژه جدید"
+        standardButtons: Dialog.Save | Dialog.Cancel
 
+        onAccepted: {
+            const project = projectStore.createProject(newProjectName.text)
+            if (project && project.id) {
+                setActiveProject(project)
+                refreshProjects()
+                projectCreatedNotice.open()
+            } else {
+                projectErrorNotice.open()
+            }
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 10
+            Text {
+                text: "برای پروژه یک نام مشخص انتخاب کن."
+                color: "#D8DDE2"
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            TextField {
+                id: newProjectName
+                Layout.fillWidth: true
+                placeholderText: "مثلاً: قطعه فلنج"
+                color: "#FFFFFF"
+                selectByMouse: true
+                onAccepted: createProjectDialog.accept()
+            }
+        }
+
+        background: Rectangle {
+            color: "#20262D"
+            radius: 14
+            border.color: window.gold
+        }
+    }
+
+    Dialog {
+        id: projectListDialog
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(window.width - 28, 380)
+        height: Math.min(window.height - 100, 520)
+        title: "پروژه‌های ذخیره‌شده"
+        standardButtons: Dialog.Close
+
+        contentItem: ColumnLayout {
+            spacing: 8
+            Text {
+                Layout.fillWidth: true
+                text: projectsModel.count === 0
+                      ? "هنوز پروژه‌ای ذخیره نکرده‌ای."
+                      : "برای بازکردن پروژه، آن را انتخاب کن."
+                color: "#B7C0C9"
+                wrapMode: Text.WordWrap
+            }
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 8
+                model: projectsModel
+                delegate: Rectangle {
+                    required property string projectId
+                    required property string name
+                    required property string updatedAt
+                    width: ListView.view.width
+                    height: 66
+                    radius: 10
+                    color: "#29313A"
+                    border.color: window.line
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        Text {
+                            Layout.fillWidth: true
+                            text: name
+                            color: "#F2F3F4"
+                            font.pixelSize: 14
+                            font.bold: true
+                            elide: Text.ElideRight
+                        }
+                        Button {
+                            text: "بازکردن"
+                            onClicked: window.openSavedProject(projectId)
+                        }
+                    }
+                }
+            }
+        }
+
+        background: Rectangle {
+            color: "#20262D"
+            radius: 14
+            border.color: window.gold
+        }
+    }
+
+    Dialog {
+        id: projectCreatedNotice
+        modal: true
+        anchors.centerIn: parent
+        title: "پروژه ساخته شد"
+        standardButtons: Dialog.Ok
         contentItem: Text {
-            text: "ساخت و ذخیره پروژه در مرحله بعد اضافه می‌شود. این نسخه فقط پوسته اولیه برنامه است."
+            text: "پروژه روی حافظه داخلی برنامه ذخیره شد. با بازکردن دوباره برنامه نیز در فهرست پروژه‌ها باقی می‌ماند."
             color: "#E8E9EA"
             wrapMode: Text.WordWrap
             padding: 8
         }
+        background: Rectangle {
+            color: "#20262D"
+            radius: 14
+            border.color: window.gold
+        }
+    }
 
+    Dialog {
+        id: projectErrorNotice
+        modal: true
+        anchors.centerIn: parent
+        title: "ساخت پروژه انجام نشد"
+        standardButtons: Dialog.Ok
+        contentItem: Text {
+            text: "نام پروژه را وارد کن و دوباره تلاش کن."
+            color: "#E8E9EA"
+            wrapMode: Text.WordWrap
+            padding: 8
+        }
+        background: Rectangle {
+            color: "#20262D"
+            radius: 14
+            border.color: "#A65B55"
+        }
+    }
+
+    Dialog {
+        id: saveNotice
+        modal: true
+        anchors.centerIn: parent
+        title: "ذخیره پروژه"
+        standardButtons: Dialog.Ok
+        contentItem: Text {
+            id: saveMessage
+            text: ""
+            color: "#E8E9EA"
+            wrapMode: Text.WordWrap
+            padding: 8
+        }
         background: Rectangle {
             color: "#20262D"
             radius: 14
