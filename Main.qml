@@ -410,7 +410,7 @@ ApplicationWindow {
                 spacing: 8
                 model: projectsModel
                 delegate: Rectangle {
-                    required property string projectId
+                    required property string id
                     required property string name
                     required property string updatedAt
                     width: ListView.view.width
@@ -431,7 +431,7 @@ ApplicationWindow {
                         }
                         Button {
                             text: "بازکردن"
-                            onClicked: window.openSavedProject(projectId)
+                            onClicked: window.openSavedProject(id)
                         }
                     }
                 }
