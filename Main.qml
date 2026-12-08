@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import SadiCNC 1.0
 
 ApplicationWindow {
@@ -538,10 +539,41 @@ ApplicationWindow {
 
             Text {
                 Layout.fillWidth: true
-                text: "مدل مرجع آزمایشی — برای چرخاندن، انگشت را روی مدل بکش."
+                text: stepImporter.loaded
+                      ? "مدل واردشده: " + stepImporter.modelName
+                      : "برای شروع، یک فایل STEP از حافظه گوشی وارد کن."
                 color: "#B7C0C9"
                 font.pixelSize: 11
                 wrapMode: Text.WordWrap
+            }
+
+            Button {
+                text: "واردکردن فایل STEP"
+                Layout.fillWidth: true
+                implicitHeight: 44
+                background: Rectangle {
+                    radius: 10
+                    color: "#2A261F"
+                    border.color: window.gold
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#F0D8AD"
+                    font.pixelSize: 13
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: stepFileDialog.open()
+            }
+
+            Text {
+                id: modelStatus
+                Layout.fillWidth: true
+                text: stepImporter.loaded ? stepImporter.dimensions : "فرمت ورودی: STEP / STP"
+                color: stepImporter.loaded ? "#A8C9AE" : window.muted
+                font.pixelSize: 11
+                horizontalAlignment: Text.AlignHCenter
             }
 
             Rectangle {
@@ -660,4 +692,40 @@ ApplicationWindow {
         }
     }
 
+    FileDialog {
+        id: stepFileDialog
+        title: "انتخاب فایل STEP"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["STEP files (*.step *.stp)", "All files (*)"]
+
+        onAccepted: {
+            if (stepImporter.importStep(selectedFile)) {
+                meshView.setMesh(stepImporter.meshVertices)
+                viewerDialog.title = "نمایشگر سه‌بعدی — مدل واقعی"
+            } else {
+                stepImportErrorDialog.open()
+            }
+        }
+    }
+
+    Dialog {
+        id: stepImportErrorDialog
+        modal: true
+        anchors.centerIn: parent
+        title: "خطا در واردکردن فایل"
+        standardButtons: Dialog.Ok
+        contentItem: Text {
+            text: stepImporter.errorMessage
+            color: "#E8E9EA"
+            wrapMode: Text.WordWrap
+            padding: 8
+        }
+        background: Rectangle {
+            color: "#20262D"
+            radius: 14
+            border.color: "#A65B55"
+        }
+    }
+
 }
+
