@@ -169,6 +169,7 @@ void MeshView::setEdges(const QVariantList &edgePolylines)
     }
     m_selectedEdge = -1;
     update();
+    emit modelChanged();
     emit selectionChanged();
 }
 
