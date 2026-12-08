@@ -724,6 +724,46 @@ ApplicationWindow {
             }
 
             Button {
+                id: measurementModeButton
+                Layout.fillWidth: true
+                implicitHeight: 48
+                enabled: stepImporter.loaded
+                text: window.measurementMode ? "✓ حالت اندازه‌گیری فعال است" : "اندازه‌گیری فاصله بین دو هندسه"
+                highlighted: window.measurementMode
+                background: Rectangle {
+                    radius: 11
+                    color: window.measurementMode ? "#344A3B" : "#2A261F"
+                    border.color: window.gold
+                    border.width: 1
+                }
+                contentItem: Text {
+                    text: measurementModeButton.text
+                    color: "#F0D8AD"
+                    font.pixelSize: 13
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: {
+                    window.measurementMode = !window.measurementMode
+                    window.resetMeasurement()
+                    window.selectionHint = ""
+                    if (window.measurementMode)
+                        window.measurementStatus = "نوع انتخاب را مشخص کن؛ سپس دو وجه یا لبه را یکی‌یکی انتخاب کن."
+                }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                visible: !stepImporter.loaded
+                text: "پس از واردکردن مدل STEP، دکمه اندازه‌گیری در همین قسمت فعال می‌شود."
+                color: window.muted
+                font.pixelSize: 10
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+            }
+
+            Button {
                 text: "عیب‌یابی و تعمیر انتخاب لبه"
                 Layout.fillWidth: true
                 implicitHeight: 42
@@ -1126,22 +1166,19 @@ ApplicationWindow {
                 Button {
                     Layout.fillWidth: true
                     implicitHeight: 40
-                    text: window.measurementMode ? "✓ اندازه‌گیری فعال" : "اندازه‌گیری فاصله"
-                    highlighted: window.measurementMode
-                    onClicked: {
-                        window.measurementMode = !window.measurementMode
-                        window.resetMeasurement()
-                        window.selectionHint = ""
-                        if (window.measurementMode)
-                            window.measurementStatus = "نوع انتخاب را مشخص کن؛ سپس دو وجه یا لبه را یکی‌یکی انتخاب کن."
-                    }
+                    text: "پاک‌کردن اندازه"
+                    enabled: window.measurementMode || window.measurementResult.length > 0
+                    onClicked: window.resetMeasurement()
                 }
                 Button {
                     Layout.fillWidth: true
                     implicitHeight: 40
-                    text: "پاک‌کردن اندازه"
-                    enabled: window.measurementMode || window.measurementResult.length > 0
-                    onClicked: window.resetMeasurement()
+                    text: "خروج از اندازه‌گیری"
+                    enabled: window.measurementMode
+                    onClicked: {
+                        window.measurementMode = false
+                        window.resetMeasurement()
+                    }
                 }
             }
 
