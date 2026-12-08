@@ -753,7 +753,8 @@ ApplicationWindow {
                     highlighted: window.edgeSelectionMode
                     onClicked: {
                         window.edgeSelectionMode = true
-                        window.selectionHint = "حالت انتخاب لبه فعال شد؛ روی خط مرزی مدل ضربه بزن."
+                        meshView.showEdgeNumbers = true
+                        window.selectionHint = "حالت انتخاب لبه فعال شد؛ لبه‌ها شماره‌گذاری شدند. برای انتخاب از فهرست استفاده کن."
                         selectedFaceInfo = ({})
                         selectedEdgeInfo = ({})
                         meshView.setSelectedTriangle(-1)
@@ -767,6 +768,7 @@ ApplicationWindow {
                     highlighted: !window.edgeSelectionMode
                     onClicked: {
                         window.edgeSelectionMode = false
+                        meshView.showEdgeNumbers = false
                         window.selectionHint = "حالت انتخاب وجه فعال شد؛ روی سطح مدل ضربه بزن."
                         selectedFaceInfo = ({})
                         selectedEdgeInfo = ({})
