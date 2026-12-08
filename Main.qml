@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
+import QtQuick.Dialogs as QtDialogs
 import SadiCNC 1.0
 
 ApplicationWindow {
@@ -692,10 +692,10 @@ ApplicationWindow {
         }
     }
 
-    FileDialog {
+    QtDialogs.FileDialog {
         id: stepFileDialog
         title: "انتخاب فایل STEP"
-        fileMode: FileDialog.OpenFile
+        fileMode: QtDialogs.FileDialog.OpenFile
         nameFilters: ["STEP files (*.step *.stp)", "All files (*)"]
 
         onAccepted: {
