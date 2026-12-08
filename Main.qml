@@ -673,6 +673,29 @@ ApplicationWindow {
                 }
             }
 
+            ComboBox {
+                id: edgeNumberPicker
+                visible: window.edgeSelectionMode && stepImporter.loaded
+                Layout.fillWidth: true
+                implicitHeight: 44
+                model: meshView.edgeCount
+                currentIndex: meshView.selectedEdge
+                displayText: currentIndex >= 0 ? "لبه شماره " + (currentIndex + 1) : "انتخاب لبه بر اساس شماره"
+                delegate: ItemDelegate {
+                    required property int index
+                    width: edgeNumberPicker.width
+                    text: "لبه شماره " + (index + 1)
+                    highlighted: edgeNumberPicker.highlightedIndex === index
+                }
+                onActivated: function(index) {
+                    meshView.setSelectedEdge(index)
+                    meshView.setSelectedTriangle(-1)
+                    selectedFaceInfo = ({})
+                    selectedEdgeInfo = stepImporter.edgeInfoForIndex(index)
+                    selectionHint = ""
+                }
+            }
+
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: selectedEdgeInfo.edgeNumber ? 154 : selectedFaceInfo.faceNumber ? 108 : 50
