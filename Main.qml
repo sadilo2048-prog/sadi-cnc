@@ -631,6 +631,9 @@ ApplicationWindow {
             contentHeight: viewerColumn.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.VerticalFlick
+            // Let model pointer handlers own gestures inside the 3D viewport;
+            // keep vertical scrolling available everywhere else in the dialog.
+            interactive: !modelTapHandler.pressed
 
             ScrollBar.vertical: ScrollBar { }
 
@@ -859,62 +862,73 @@ ApplicationWindow {
                     anchors.margins: 1
                 }
 
-                MouseArea {
-                    anchors.fill: parent
+                // TapHandler keeps single-touch picking passive so a second
+                // finger can be promoted to a pinch gesture.
+                TapHandler {
+                    id: modelTapHandler
                     acceptedButtons: Qt.LeftButton
-                    property real previousX: 0
-                    property real previousY: 0
-                    property real pressX: 0
-                    property real pressY: 0
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
 
-                    onPressed: {
-                        previousX = mouse.x
-                        previousY = mouse.y
-                        pressX = mouse.x
-                        pressY = mouse.y
-                    }
-
-                    onReleased: {
-                        if (Math.abs(mouse.x - pressX) < 4 && Math.abs(mouse.y - pressY) < 4) {
-                            if (window.edgeSelectionMode) {
-                                const edge = meshView.pickEdgeAt(mouse.x, mouse.y)
-                                selectedFaceInfo = ({})
-                                meshView.setSelectedTriangle(-1)
-                                if (edge >= 0) {
-                                    selectedEdgeInfo = stepImporter.edgeInfoForIndex(edge)
-                                    selectionHint = ""
-                                } else {
-                                    selectedEdgeInfo = ({})
-                                    meshView.setSelectedEdge(-1)
-                                    selectionHint = "لبه‌ای در محدوده لمس پیدا نشد؛ روی خط مرزی طلایی مدل ضربه بزن یا بزرگ‌نمایی کن."
-                                }
-                            } else {
-                                meshView.setSelectedEdge(-1)
-                                selectedEdgeInfo = ({})
-                                const tri = meshView.pickTriangleAt(mouse.x, mouse.y)
-                                selectedFaceInfo = tri >= 0 ? stepImporter.faceInfoForTriangle(tri) : ({})
+                    onTapped: (eventPoint, button) => {
+                        const px = eventPoint.position.x - 1
+                        const py = eventPoint.position.y - 1
+                        if (window.edgeSelectionMode) {
+                            const edge = meshView.pickEdgeAt(px, py)
+                            selectedFaceInfo = ({})
+                            meshView.setSelectedTriangle(-1)
+                            if (edge >= 0) {
+                                selectedEdgeInfo = stepImporter.edgeInfoForIndex(edge)
                                 selectionHint = ""
+                            } else {
+                                selectedEdgeInfo = ({})
+                                meshView.setSelectedEdge(-1)
+                                selectionHint = "لبه‌ای در محدوده لمس پیدا نشد؛ روی خط مرزی طلایی مدل ضربه بزن یا بزرگ‌نمایی کن."
                             }
+                        } else {
+                            meshView.setSelectedEdge(-1)
+                            selectedEdgeInfo = ({})
+                            const tri = meshView.pickTriangleAt(px, py)
+                            selectedFaceInfo = tri >= 0 ? stepImporter.faceInfoForTriangle(tri) : ({})
+                            selectionHint = ""
                         }
-                    }
-
-                    onPositionChanged: {
-                        if (!pressed)
-                            return
-                        const dx = mouse.x - previousX
-                        const dy = mouse.y - previousY
-                        meshView.rotationY += dx * 0.65
-                        meshView.rotationX = Math.max(-82, Math.min(82, meshView.rotationX + dy * 0.65))
-                        previousX = mouse.x
-                        previousY = mouse.y
                     }
                 }
 
-                // Pinch zoom is handled independently from single-finger edge picking
-                // and rotation. Zoom remains anchored beneath the initial finger midpoint.
+                // One-finger drag rotates the model. The Flickable is temporarily
+                // disabled while a finger is down inside this viewport.
+                DragHandler {
+                    id: modelDragHandler
+                    target: null
+                    acceptedButtons: Qt.LeftButton
+                    grabPermissions: PointerHandler.CanTakeOverFromAnything
+                                      | PointerHandler.ApprovesTakeOverByAnything
+                    property real startRotationX: 0
+                    property real startRotationY: 0
+
+                    onActiveChanged: {
+                        if (active) {
+                            startRotationX = meshView.rotationX
+                            startRotationY = meshView.rotationY
+                        }
+                    }
+                    onTranslationChanged: {
+                        if (!active)
+                            return
+                        meshView.rotationY = startRotationY + translation.x * 0.65
+                        meshView.rotationX = Math.max(-82, Math.min(82,
+                            startRotationX + translation.y * 0.65))
+                    }
+                }
+
+                // Two-finger pinch owns both touch points and cannot be stolen
+                // by the dialog's vertical Flickable.
                 PinchHandler {
                     id: modelPinchHandler
                     target: null
+                    minimumPointCount: 2
+                    maximumPointCount: 2
+                    grabPermissions: PointerHandler.CanTakeOverFromAnything
+                                      | PointerHandler.ApprovesTakeOverByAnything
                     property real baseZoom: 1.0
                     property real basePanX: 0.0
                     property real basePanY: 0.0
