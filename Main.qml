@@ -34,7 +34,9 @@ ApplicationWindow {
         const checks = []
         checks.push("عیب‌یاب انتخاب لبه — Sadi CNC")
         checks.push("مدل STEP بارگذاری شده: " + (stepImporter.loaded ? "بله" : "خیر"))
+        const importerPathCount = stepImporter.meshEdges.length
         checks.push("تعداد لبه‌های توپولوژیک STEP: " + importedCount)
+        checks.push("تعداد مسیرهای آماده در خروجی STEP: " + importerPathCount)
         checks.push("تعداد مسیرهای لبه در نمایشگر: " + meshEdgeCount)
         checks.push("تعداد نقاط مسیرهای لبه: " + snapshot.edgePointCount)
         checks.push("تعداد گزینه‌های فهرست: " + pickerCount)
@@ -1052,11 +1054,16 @@ ApplicationWindow {
 
         onAccepted: {
             if (stepImporter.importStepForProject(selectedFile, activeProjectId)) {
+                // Attach imported geometry immediately; viewer setup must not depend
+                // on the separate project-metadata save succeeding.
+                meshView.setMesh(stepImporter.meshVertices)
+                meshView.setEdges(stepImporter.meshEdges)
+                meshView.setSelectedTriangle(-1)
+                meshView.setSelectedEdge(-1)
+                selectedFaceInfo = ({})
+                selectedEdgeInfo = ({})
                 if (projectStore.saveProjectModel(activeProjectId, stepImporter.savedFilePath,
                                                   stepImporter.modelName, stepImporter.dimensions)) {
-                    meshView.setMesh(stepImporter.meshVertices)
-                    meshView.setEdges(stepImporter.meshEdges)
-                    meshView.setSelectedTriangle(-1)
                     meshView.setSelectedEdge(-1)
                     selectedFaceInfo = ({})
                     selectedEdgeInfo = ({})
