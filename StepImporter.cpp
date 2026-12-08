@@ -473,9 +473,16 @@ QVariantMap StepImporter::edgeInfoForIndex(int edgeIndex) const
     default: type = QStringLiteral("منحنی آزاد"); break;
     }
 
+    const Standard_Real edgeLength = props.Mass();
+    const QString lengthLabel = std::isfinite(edgeLength)
+                                    ? QString::number(edgeLength, 'f', 3) + QStringLiteral(" mm")
+                                    : QStringLiteral("نامعتبر");
+    const QString edgeSummary = QStringLiteral("%1 | طول: %2").arg(type, lengthLabel);
+
     result.insert(QStringLiteral("edgeNumber"), edgeIndex + 1);
     result.insert(QStringLiteral("curveTypeLabel"), type);
-    result.insert(QStringLiteral("edgeLengthMm"), props.Mass());
+    result.insert(QStringLiteral("edgeLengthMm"), edgeLength);
+    result.insert(QStringLiteral("edgeSummary"), edgeSummary);
     result.insert(QStringLiteral("centerX"), center.X());
     result.insert(QStringLiteral("centerY"), center.Y());
     result.insert(QStringLiteral("centerZ"), center.Z());
