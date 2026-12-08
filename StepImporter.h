@@ -27,6 +27,7 @@ public:
     Q_INVOKABLE bool importStep(const QUrl &sourceUrl);
     Q_INVOKABLE bool importStepForProject(const QUrl &sourceUrl, const QString &projectId);
     Q_INVOKABLE bool importStepPath(const QString &localPath);
+    Q_INVOKABLE void clearModel();
 
 signals:
     void modelChanged();
