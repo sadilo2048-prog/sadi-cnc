@@ -16,6 +16,7 @@ class MeshView : public QQuickPaintedItem
     Q_PROPERTY(qreal panX READ panX WRITE setPanX NOTIFY viewChanged)
     Q_PROPERTY(qreal panY READ panY WRITE setPanY NOTIFY viewChanged)
     Q_PROPERTY(bool hasModel READ hasModel NOTIFY modelChanged)
+    Q_PROPERTY(int selectedTriangle READ selectedTriangle NOTIFY selectionChanged)
 
 public:
     explicit MeshView(QQuickItem *parent = nullptr);
@@ -26,6 +27,7 @@ public:
     qreal panX() const { return m_panX; }
     qreal panY() const { return m_panY; }
     bool hasModel() const { return !m_meshVertices.isEmpty(); }
+    int selectedTriangle() const { return m_selectedTriangle; }
 
     void setRotationX(qreal value);
     void setRotationY(qreal value);
@@ -36,12 +38,15 @@ public:
     Q_INVOKABLE void resetView();
     Q_INVOKABLE void setMesh(const QVariantList &flatVertices);
     Q_INVOKABLE void clearMesh();
+    Q_INVOKABLE int pickTriangleAt(qreal x, qreal y);
+    Q_INVOKABLE void setSelectedTriangle(int index);
 
     void paint(QPainter *painter) override;
 
 signals:
     void viewChanged();
     void modelChanged();
+    void selectionChanged();
 
 private:
     qreal m_rotationX = -24.0;
@@ -50,4 +55,5 @@ private:
     qreal m_panX = 0.0;
     qreal m_panY = 0.0;
     QVector<QVector3D> m_meshVertices;
+    int m_selectedTriangle = -1;
 };
