@@ -746,8 +746,13 @@ ApplicationWindow {
                 }
 
                 function chooseTypedEdge() {
-                    const number = Number(edgeNumberInput.text)
-                    if (Number.isInteger(number) && number >= 1 && number <= meshView.edgeCount) {
+                    // Normalize Persian and Arabic-Indic digits before parsing.
+                    const normalized = String(edgeNumberInput.text)
+                        .replace(/[۰-۹]/g, function(digit) { return String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)) })
+                        .replace(/[٠-٩]/g, function(digit) { return String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)) })
+                    const number = Number(normalized)
+                    if (normalized.length > 0 && Number.isInteger(number)
+                            && number >= 1 && number <= meshView.edgeCount) {
                         chooseEdge(number - 1)
                     } else {
                         edgeNumberInput.selectAll()
@@ -781,10 +786,10 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         placeholderText: "شماره لبه را وارد کن"
                         inputMethodHints: Qt.ImhDigitsOnly
-                        validator: IntValidator {
-                            bottom: 1
-                            top: Math.max(1, meshView.edgeCount)
-                        }
+                        // Do not constrain each keystroke with IntValidator: Android
+                        // keyboards may reject the second digit while composing input.
+                        // Validate the complete number only when the user confirms.
+                        maximumLength: 6
                         color: "#F0F1F2"
                         onAccepted: edgePickerPopup.chooseTypedEdge()
                         background: Rectangle {
