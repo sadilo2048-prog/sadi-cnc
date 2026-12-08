@@ -5,7 +5,7 @@
 #include <QLinearGradient>
 #include <QVector>
 #include <QtMath>
-#include <utility>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -55,6 +55,12 @@ Vec3 normalized(const Vec3 &v)
         return {0.0, 0.0, 1.0};
     return {v.x / length, v.y / length, v.z / length};
 }
+
+struct MeshFace {
+    std::array<Vec3, 3> points;
+    qreal depth;
+    QColor color;
+};
 }
 
 MeshView::MeshView(QQuickItem *parent)
@@ -121,6 +127,33 @@ void MeshView::resetView()
     emit viewChanged();
 }
 
+void MeshView::setMesh(const QVariantList &flatVertices)
+{
+    QVector<QVector3D> vertices;
+    vertices.reserve(flatVertices.size() / 3);
+    for (qsizetype i = 0; i + 2 < flatVertices.size(); i += 3) {
+        vertices.append(QVector3D(flatVertices.at(i).toFloat(),
+                                  flatVertices.at(i + 1).toFloat(),
+                                  flatVertices.at(i + 2).toFloat()));
+    }
+
+    if (vertices.size() < 3 || vertices.size() % 3 != 0)
+        return;
+
+    m_meshVertices = std::move(vertices);
+    resetView();
+    emit modelChanged();
+}
+
+void MeshView::clearMesh()
+{
+    if (m_meshVertices.isEmpty())
+        return;
+    m_meshVertices.clear();
+    update();
+    emit modelChanged();
+}
+
 void MeshView::paint(QPainter *painter)
 {
     const qreal w = width();
@@ -150,7 +183,6 @@ void MeshView::paint(QPainter *painter)
                        center.y() - t.y * scale / depth);
     };
 
-    // Subtle ground grid for spatial orientation.
     QPen gridPen(QColor("#26313B"), 1.0);
     painter->setPen(gridPen);
     for (int i = -4; i <= 4; ++i) {
@@ -159,51 +191,108 @@ void MeshView::paint(QPainter *painter)
         painter->drawLine(project({-2.6, -1.12, v}), project({2.6, -1.12, v}));
     }
 
-    const std::array<Vec3, 8> vertices{{
-        {-1.25, -0.82, -0.95}, {1.25, -0.82, -0.95},
-        {1.25, 0.82, -0.95}, {-1.25, 0.82, -0.95},
-        {-1.25, -0.82, 0.95}, {1.25, -0.82, 0.95},
-        {1.25, 0.82, 0.95}, {-1.25, 0.82, 0.95}
-    }};
+    if (!m_meshVertices.isEmpty()) {
+        QVector3D minimum = m_meshVertices.first();
+        QVector3D maximum = m_meshVertices.first();
+        for (const QVector3D &point : m_meshVertices) {
+            minimum.setX(std::min(minimum.x(), point.x()));
+            minimum.setY(std::min(minimum.y(), point.y()));
+            minimum.setZ(std::min(minimum.z(), point.z()));
+            maximum.setX(std::max(maximum.x(), point.x()));
+            maximum.setY(std::max(maximum.y(), point.y()));
+            maximum.setZ(std::max(maximum.z(), point.z()));
+        }
 
-    struct Face {
-        std::array<int, 4> indices;
-        qreal depth;
-        QColor color;
-    };
+        const QVector3D midpoint = (minimum + maximum) * 0.5f;
+        const QVector3D extent = maximum - minimum;
+        const qreal largestExtent = std::max<qreal>(
+            0.001, std::max({qreal(extent.x()), qreal(extent.y()), qreal(extent.z())}));
+        const qreal fitScale = 2.5 / largestExtent;
+        const Vec3 light = normalized({-0.45, 0.8, 0.65});
 
-    const std::array<std::array<int, 4>, 6> faceIndices{{
-        {{0, 1, 2, 3}}, {{4, 7, 6, 5}}, {{0, 4, 5, 1}},
-        {{3, 2, 6, 7}}, {{0, 3, 7, 4}}, {{1, 5, 6, 2}}
-    }};
+        QVector<MeshFace> faces;
+        faces.reserve(m_meshVertices.size() / 3);
+        for (qsizetype i = 0; i + 2 < m_meshVertices.size(); i += 3) {
+            std::array<Vec3, 3> points;
+            for (int j = 0; j < 3; ++j) {
+                const QVector3D p = (m_meshVertices.at(i + j) - midpoint) * float(fitScale);
+                points[static_cast<size_t>(j)] = {p.x(), p.y(), p.z()};
+            }
 
-    QVector<Face> faces;
-    const Vec3 light = normalized({-0.45, 0.8, 0.65});
-    for (const auto &indices : faceIndices) {
-        const Vec3 a = transform(vertices[indices[0]]);
-        const Vec3 b = transform(vertices[indices[1]]);
-        const Vec3 c = transform(vertices[indices[2]]);
-        const Vec3 normal = normalized(cross(subtract(b, a), subtract(c, a)));
-        const qreal brightness = qBound<qreal>(0.22, 0.38 + std::abs(dot(normal, light)) * 0.62, 1.0);
-        const qreal averageDepth = (a.z + b.z + c.z + transform(vertices[indices[3]]).z) * 0.25;
-        QColor faceColor = QColor::fromRgbF(0.66 * brightness, 0.48 * brightness, 0.25 * brightness);
-        faces.append({indices, averageDepth, faceColor});
+            const Vec3 a = transform(points[0]);
+            const Vec3 b = transform(points[1]);
+            const Vec3 c = transform(points[2]);
+            const Vec3 normal = normalized(cross(subtract(b, a), subtract(c, a)));
+            const qreal brightness = qBound<qreal>(
+                0.20, 0.34 + std::abs(dot(normal, light)) * 0.66, 1.0);
+            const qreal depth = (a.z + b.z + c.z) / 3.0;
+            const QColor faceColor = QColor::fromRgbF(
+                0.66 * brightness, 0.49 * brightness, 0.27 * brightness);
+            faces.append({points, depth, faceColor});
+        }
+
+        std::sort(faces.begin(), faces.end(), [](const MeshFace &a, const MeshFace &b) {
+            return a.depth < b.depth;
+        });
+
+        painter->setBrush(Qt::NoBrush);
+        for (const MeshFace &face : faces) {
+            QPolygonF polygon;
+            for (const Vec3 &point : face.points)
+                polygon << project(point);
+            painter->setBrush(face.color);
+            painter->setPen(QPen(QColor("#B9945D"), 0.55));
+            painter->drawPolygon(polygon);
+        }
+    } else {
+        const std::array<Vec3, 8> vertices{{
+            {-1.25, -0.82, -0.95}, {1.25, -0.82, -0.95},
+            {1.25, 0.82, -0.95}, {-1.25, 0.82, -0.95},
+            {-1.25, -0.82, 0.95}, {1.25, -0.82, 0.95},
+            {1.25, 0.82, 0.95}, {-1.25, 0.82, 0.95}
+        }};
+
+        const std::array<std::array<int, 4>, 6> faceIndices{{
+            {{0, 1, 2, 3}}, {{4, 7, 6, 5}}, {{0, 4, 5, 1}},
+            {{3, 2, 6, 7}}, {{0, 3, 7, 4}}, {{1, 5, 6, 2}}
+        }};
+
+        struct CubeFace {
+            std::array<int, 4> indices;
+            qreal depth;
+            QColor color;
+        };
+
+        QVector<CubeFace> faces;
+        const Vec3 light = normalized({-0.45, 0.8, 0.65});
+        for (const auto &indices : faceIndices) {
+            const Vec3 a = transform(vertices[indices[0]]);
+            const Vec3 b = transform(vertices[indices[1]]);
+            const Vec3 c = transform(vertices[indices[2]]);
+            const Vec3 normal = normalized(cross(subtract(b, a), subtract(c, a)));
+            const qreal brightness = qBound<qreal>(
+                0.22, 0.38 + std::abs(dot(normal, light)) * 0.62, 1.0);
+            const qreal averageDepth =
+                (a.z + b.z + c.z + transform(vertices[indices[3]]).z) * 0.25;
+            const QColor faceColor = QColor::fromRgbF(
+                0.66 * brightness, 0.48 * brightness, 0.25 * brightness);
+            faces.append({indices, averageDepth, faceColor});
+        }
+
+        std::sort(faces.begin(), faces.end(), [](const CubeFace &a, const CubeFace &b) {
+            return a.depth < b.depth;
+        });
+
+        for (const CubeFace &face : faces) {
+            QPolygonF polygon;
+            for (int index : face.indices)
+                polygon << project(vertices[static_cast<size_t>(index)]);
+            painter->setBrush(face.color);
+            painter->setPen(QPen(QColor("#E3BD78"), 1.5));
+            painter->drawPolygon(polygon);
+        }
     }
 
-    std::sort(faces.begin(), faces.end(), [](const Face &a, const Face &b) {
-        return a.depth < b.depth;
-    });
-
-    for (const Face &face : faces) {
-        QPolygonF polygon;
-        for (int index : face.indices)
-            polygon << project(vertices[static_cast<size_t>(index)]);
-        painter->setBrush(face.color);
-        painter->setPen(QPen(QColor("#E3BD78"), 1.5));
-        painter->drawPolygon(polygon);
-    }
-
-    // Coordinate axes.
     const Vec3 origin{0, 0, 0};
     const std::array<std::pair<Vec3, QColor>, 3> axes{{
         {{1.75, 0, 0}, QColor("#E46B63")},
