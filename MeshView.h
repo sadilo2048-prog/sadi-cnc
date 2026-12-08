@@ -17,6 +17,7 @@ class MeshView : public QQuickPaintedItem
     Q_PROPERTY(qreal panY READ panY WRITE setPanY NOTIFY viewChanged)
     Q_PROPERTY(bool hasModel READ hasModel NOTIFY modelChanged)
     Q_PROPERTY(int selectedTriangle READ selectedTriangle NOTIFY selectionChanged)
+    Q_PROPERTY(int selectedEdge READ selectedEdge NOTIFY selectionChanged)
 
 public:
     explicit MeshView(QQuickItem *parent = nullptr);
@@ -28,6 +29,7 @@ public:
     qreal panY() const { return m_panY; }
     bool hasModel() const { return !m_meshVertices.isEmpty(); }
     int selectedTriangle() const { return m_selectedTriangle; }
+    int selectedEdge() const { return m_selectedEdge; }
 
     void setRotationX(qreal value);
     void setRotationY(qreal value);
@@ -37,9 +39,12 @@ public:
 
     Q_INVOKABLE void resetView();
     Q_INVOKABLE void setMesh(const QVariantList &flatVertices);
+    Q_INVOKABLE void setEdges(const QVariantList &edgePolylines);
     Q_INVOKABLE void clearMesh();
     Q_INVOKABLE int pickTriangleAt(qreal x, qreal y);
     Q_INVOKABLE void setSelectedTriangle(int index);
+    Q_INVOKABLE int pickEdgeAt(qreal x, qreal y);
+    Q_INVOKABLE void setSelectedEdge(int index);
 
     void paint(QPainter *painter) override;
 
@@ -55,5 +60,7 @@ private:
     qreal m_panX = 0.0;
     qreal m_panY = 0.0;
     QVector<QVector3D> m_meshVertices;
+    QVector<QVector<QVector3D>> m_edges;
     int m_selectedTriangle = -1;
+    int m_selectedEdge = -1;
 };
