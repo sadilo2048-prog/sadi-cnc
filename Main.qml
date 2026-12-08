@@ -68,12 +68,12 @@ ApplicationWindow {
         checks.push(problems.length ? "نتیجه: " + problems.length + " مورد نیازمند بررسی" : "نتیجه: همه آزمون‌های قابل بررسی موفق بودند.")
         for (let i = 0; i < problems.length; ++i)
             checks.push((i + 1) + ". " + problems[i])
-        edgeDiagnosticReport = checks.join("\\n")
+        edgeDiagnosticReport = checks.join("\n")
     }
 
     function repairEdgeSelection() {
         if (!stepImporter.loaded || stepImporter.edgeCount <= 0) {
-            edgeDiagnosticReport += "\\n\\nتعمیر خودکار انجام نشد: ابتدا یک فایل STEP معتبر با لبه قابل استفاده بارگذاری کن."
+            edgeDiagnosticReport += "\n\nتعمیر خودکار انجام نشد: ابتدا یک فایل STEP معتبر با لبه قابل استفاده بارگذاری کن."
             return
         }
         if (!meshView.hasModel)
@@ -86,7 +86,7 @@ ApplicationWindow {
         selectedFaceInfo = ({})
         selectedEdgeInfo = stepImporter.edgeInfoForIndex(0)
         selectionHint = "عیب‌یاب اتصال لبه‌ها را دوباره برقرار کرد."
-        edgeDiagnosticReport += "\\n\\nتلاش تعمیر انجام شد؛ در حال بررسی مجدد..."
+        edgeDiagnosticReport += "\n\nتلاش تعمیر انجام شد؛ در حال بررسی مجدد..."
         Qt.callLater(function() { runEdgeDiagnostics() })
     }
 
@@ -799,7 +799,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         text: selectedEdgeInfo.edgeNumber
                               ? "لبه انتخاب‌شده • شماره " + selectedEdgeInfo.edgeNumber
-                                + "\\n" + (selectedEdgeInfo.edgeSummary || ("نوع: " + (selectedEdgeInfo.curveTypeLabel || "نامشخص")
+                                + "\n" + (selectedEdgeInfo.edgeSummary || ("نوع: " + (selectedEdgeInfo.curveTypeLabel || "نامشخص")
                                 + " | طول: " + Number(selectedEdgeInfo.edgeLengthMm || 0).toFixed(3) + " mm"))
                               : selectedFaceInfo.faceNumber ? "وجه انتخاب‌شده • شماره " + selectedFaceInfo.faceNumber
                               : "انتخاب هندسه"
