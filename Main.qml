@@ -697,44 +697,129 @@ ApplicationWindow {
                 horizontalAlignment: Text.AlignHCenter
             }
 
-            ComboBox {
+            Button {
                 id: edgeNumberPicker
+                property int count: meshView.edgeCount
                 visible: window.edgeSelectionMode && stepImporter.loaded
                 Layout.fillWidth: true
                 Layout.preferredHeight: 46
-                editable: true
-                inputMethodHints: Qt.ImhDigitsOnly
-                validator: IntValidator {
-                    bottom: 1
-                    top: Math.max(1, meshView.edgeCount)
+                text: meshView.selectedEdge >= 0
+                      ? "لبه انتخاب‌شده: " + (meshView.selectedEdge + 1) + "  •  تغییر شماره"
+                      : "انتخاب شماره لبه"
+                onClicked: edgePickerPopup.open()
+                background: Rectangle {
+                    radius: 10
+                    color: "#202A25"
+                    border.color: window.gold
                 }
-                model: meshView.edgeCount
-                currentIndex: meshView.selectedEdge
-                displayText: currentIndex >= 0 ? "لبه شماره " + (currentIndex + 1) : "شماره لبه را وارد کن یا از فهرست انتخاب کن"
-                delegate: ItemDelegate {
-                    required property int index
-                    width: edgeNumberPicker.width
-                    text: "لبه شماره " + (index + 1)
-                    highlighted: edgeNumberPicker.highlightedIndex === index
+                contentItem: Text {
+                    text: edgeNumberPicker.text
+                    color: "#F0D8AD"
+                    font.pixelSize: 13
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                 }
-                onActivated: function(index) {
+            }
+
+            Popup {
+                id: edgePickerPopup
+                parent: Overlay.overlay
+                modal: true
+                dim: true
+                focus: true
+                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                width: Math.min(window.width - 32, 360)
+                height: Math.min(window.height - 120, 440)
+                x: Math.round((parent.width - width) / 2)
+                y: Math.round((parent.height - height) / 2)
+                padding: 14
+
+                function chooseEdge(index) {
+                    if (index < 0 || index >= meshView.edgeCount)
+                        return
                     meshView.setSelectedEdge(index)
                     meshView.setSelectedTriangle(-1)
                     selectedFaceInfo = ({})
                     selectedEdgeInfo = stepImporter.edgeInfoForIndex(index)
                     selectionHint = ""
+                    edgePickerPopup.close()
                 }
-                onAccepted: {
-                    const number = Number(editText)
+
+                function chooseTypedEdge() {
+                    const number = Number(edgeNumberInput.text)
                     if (Number.isInteger(number) && number >= 1 && number <= meshView.edgeCount) {
-                        const index = number - 1
-                        meshView.setSelectedEdge(index)
-                        meshView.setSelectedTriangle(-1)
-                        selectedFaceInfo = ({})
-                        selectedEdgeInfo = stepImporter.edgeInfoForIndex(index)
-                        selectionHint = ""
+                        chooseEdge(number - 1)
                     } else {
-                        selectionHint = "شماره لبه باید بین ۱ تا " + meshView.edgeCount + " باشد."
+                        edgeNumberInput.selectAll()
+                        edgeNumberInput.placeholderText = "عدد معتبر بین ۱ تا " + meshView.edgeCount + " وارد کن"
+                    }
+                }
+
+                onOpened: Qt.callLater(function() {
+                    edgeNumberInput.forceActiveFocus()
+                })
+
+                background: Rectangle {
+                    radius: 16
+                    color: "#20262D"
+                    border.color: window.gold
+                }
+
+                contentItem: ColumnLayout {
+                    spacing: 10
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "انتخاب لبه"
+                        color: window.gold
+                        font.pixelSize: 17
+                        font.bold: true
+                    }
+
+                    TextField {
+                        id: edgeNumberInput
+                        Layout.fillWidth: true
+                        placeholderText: "شماره لبه را وارد کن"
+                        inputMethodHints: Qt.ImhDigitsOnly
+                        validator: IntValidator {
+                            bottom: 1
+                            top: Math.max(1, meshView.edgeCount)
+                        }
+                        color: "#F0F1F2"
+                        onAccepted: edgePickerPopup.chooseTypedEdge()
+                        background: Rectangle {
+                            radius: 9
+                            color: "#11171D"
+                            border.color: edgeNumberInput.activeFocus ? window.gold : window.line
+                        }
+                    }
+
+                    Button {
+                        Layout.fillWidth: true
+                        text: "تأیید شماره"
+                        onClicked: edgePickerPopup.chooseTypedEdge()
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "یا از فهرست شماره‌ها انتخاب کن"
+                        color: window.muted
+                        font.pixelSize: 11
+                    }
+
+                    ListView {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        model: meshView.edgeCount
+                        spacing: 3
+                        delegate: ItemDelegate {
+                            required property int index
+                            width: ListView.view.width
+                            text: "لبه شماره " + (index + 1)
+                            highlighted: index === meshView.selectedEdge
+                            onClicked: edgePickerPopup.chooseEdge(index)
+                        }
                     }
                 }
             }
