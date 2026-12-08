@@ -2,6 +2,7 @@
 
 #include <BRepBndLib.hxx>
 #include <BRepGProp.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <GProp_GProps.hxx>
@@ -13,6 +14,7 @@
 #include <Poly_Triangle.hxx>
 #include <Poly_Triangulation.hxx>
 #include <STEPControl_Reader.hxx>
+#include <Standard_Failure.hxx>
 #include <TopAbs_Orientation.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp_Explorer.hxx>
@@ -489,6 +491,68 @@ QVariantMap StepImporter::edgeInfoForIndex(int edgeIndex) const
     result.insert(QStringLiteral("centerX"), center.X());
     result.insert(QStringLiteral("centerY"), center.Y());
     result.insert(QStringLiteral("centerZ"), center.Z());
+    return result;
+}
+
+QVariantMap StepImporter::distanceBetweenEntities(const QString &firstType, int firstIndex,
+                                                   const QString &secondType, int secondIndex) const
+{
+    QVariantMap result;
+    TopoDS_Shape firstShape;
+    TopoDS_Shape secondShape;
+
+    const auto resolveShape = [this](const QString &type, int index, TopoDS_Shape *shape) -> bool {
+        if (!shape || index < 0)
+            return false;
+        if (type == QStringLiteral("face") && index < m_faces.size()) {
+            *shape = m_faces.at(index);
+            return !shape->IsNull();
+        }
+        if (type == QStringLiteral("edge") && index < m_edges.size()) {
+            *shape = m_edges.at(index);
+            return !shape->IsNull();
+        }
+        return false;
+    };
+
+    if (!resolveShape(firstType, firstIndex, &firstShape)
+        || !resolveShape(secondType, secondIndex, &secondShape)) {
+        result.insert(QStringLiteral("valid"), false);
+        result.insert(QStringLiteral("error"), QStringLiteral("هندسه انتخاب‌شده برای اندازه‌گیری معتبر نیست."));
+        return result;
+    }
+
+    try {
+        BRepExtrema_DistShapeShape measurement(firstShape, secondShape);
+        measurement.Perform();
+        if (!measurement.IsDone() || measurement.NbSolution() < 1) {
+            result.insert(QStringLiteral("valid"), false);
+            result.insert(QStringLiteral("error"), QStringLiteral("محاسبه فاصله بین دو هندسه ناموفق بود."));
+            return result;
+        }
+
+        const Standard_Real distance = measurement.Value();
+        if (!std::isfinite(distance)) {
+            result.insert(QStringLiteral("valid"), false);
+            result.insert(QStringLiteral("error"), QStringLiteral("نتیجه اندازه‌گیری معتبر نیست."));
+            return result;
+        }
+
+        result.insert(QStringLiteral("valid"), true);
+        result.insert(QStringLiteral("distanceMm"), distance);
+        const gp_Pnt point1 = measurement.PointOnShape1(1);
+        const gp_Pnt point2 = measurement.PointOnShape2(1);
+        result.insert(QStringLiteral("point1X"), point1.X());
+        result.insert(QStringLiteral("point1Y"), point1.Y());
+        result.insert(QStringLiteral("point1Z"), point1.Z());
+        result.insert(QStringLiteral("point2X"), point2.X());
+        result.insert(QStringLiteral("point2Y"), point2.Y());
+        result.insert(QStringLiteral("point2Z"), point2.Z());
+    } catch (const Standard_Failure &) {
+        result.insert(QStringLiteral("valid"), false);
+        result.insert(QStringLiteral("error"), QStringLiteral("OCCT هنگام محاسبه فاصله خطا داد."));
+    }
+
     return result;
 }
 
