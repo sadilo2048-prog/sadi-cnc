@@ -5,6 +5,7 @@
 #include <QVariantList>
 #include <QVector>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Edge.hxx>
 
 class StepImporter : public QObject
 {
@@ -15,6 +16,7 @@ class StepImporter : public QObject
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY modelChanged)
     Q_PROPERTY(QVariantList meshVertices READ meshVertices NOTIFY modelChanged)
     Q_PROPERTY(QVariantList meshFaceIndices READ meshFaceIndices NOTIFY modelChanged)
+    Q_PROPERTY(QVariantList meshEdges READ meshEdges NOTIFY modelChanged)
     Q_PROPERTY(QString savedFilePath READ savedFilePath NOTIFY modelChanged)
 
 public:
@@ -26,7 +28,9 @@ public:
     QString errorMessage() const { return m_errorMessage; }
     QVariantList meshVertices() const { return m_meshVertices; }
     QVariantList meshFaceIndices() const { return m_meshFaceIndices; }
+    QVariantList meshEdges() const { return m_meshEdges; }
     Q_INVOKABLE QVariantMap faceInfoForTriangle(int triangleIndex) const;
+    Q_INVOKABLE QVariantMap edgeInfoForIndex(int edgeIndex) const;
     QString savedFilePath() const { return m_savedFilePath; }
 
     Q_INVOKABLE bool importStep(const QUrl &sourceUrl);
@@ -44,6 +48,8 @@ private:
     QString m_errorMessage;
     QVariantList m_meshVertices;
     QVariantList m_meshFaceIndices;
+    QVariantList m_meshEdges;
     QVector<TopoDS_Face> m_faces;
+    QVector<TopoDS_Edge> m_edges;
     QString m_savedFilePath;
 };
