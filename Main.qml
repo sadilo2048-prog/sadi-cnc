@@ -664,7 +664,7 @@ ApplicationWindow {
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: selectedEdgeInfo.edgeNumber ? 132 : selectedFaceInfo.faceNumber ? 108 : 50
+                Layout.preferredHeight: selectedEdgeInfo.edgeNumber ? 154 : selectedFaceInfo.faceNumber ? 108 : 50
                 radius: 12
                 color: "#171D24"
                 border.color: selectedEdgeInfo.edgeNumber || selectedFaceInfo.faceNumber ? window.gold : window.line
@@ -680,8 +680,17 @@ ApplicationWindow {
                     }
                     Text {
                         visible: !!selectedEdgeInfo.edgeNumber
-                        text: (selectedEdgeInfo.curveTypeLabel || "نوع نامشخص") + "  |  طول دقیق: " + Number(selectedEdgeInfo.edgeLengthMm || 0).toFixed(3) + " mm"
+                        Layout.fillWidth: true
+                        text: "نوع منحنی: " + (selectedEdgeInfo.curveTypeLabel || "نامشخص")
                         color: "#E6E9EC"; font.pixelSize: 11
+                        wrapMode: Text.Wrap
+                    }
+                    Text {
+                        visible: !!selectedEdgeInfo.edgeNumber
+                        Layout.fillWidth: true
+                        text: "طول دقیق لبه: " + Number(selectedEdgeInfo.edgeLengthMm || 0).toFixed(3) + " میلی‌متر"
+                        color: "#E6E9EC"; font.pixelSize: 11
+                        wrapMode: Text.Wrap
                     }
                     Text {
                         visible: !!selectedEdgeInfo.edgeNumber
