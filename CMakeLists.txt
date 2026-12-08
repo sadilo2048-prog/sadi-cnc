@@ -67,14 +67,14 @@ if(ANDROID)
     endif()
 
     target_include_directories(sadi-cnc PRIVATE "${OCCT_INCLUDE_DIR}")
-    target_link_libraries(sadi-cnc PRIVATE
-        "${OCCT_LIB_DIR}/libTKDESTEP.so"
-        "${OCCT_LIB_DIR}/libTKMesh.so"
-        "${OCCT_LIB_DIR}/libTKTopAlgo.so"
-        "${OCCT_LIB_DIR}/libTKBRep.so"
-        "${OCCT_LIB_DIR}/libTKXSBase.so"
-    )
 
+    # Link in reverse dependency order so each OCCT library can resolve
+    # symbols from the libraries it depends on.
+    set(OCCT_LINK_LIBRARIES ${OCCT_ANDROID_LIBRARIES})
+    list(REVERSE OCCT_LINK_LIBRARIES)
+    target_link_libraries(sadi-cnc PRIVATE ${OCCT_LINK_LIBRARIES})
+
+    # Keep Android packaging order dependency-first for native library loading.
     set_property(TARGET sadi-cnc APPEND PROPERTY
         QT_ANDROID_EXTRA_LIBS "${OCCT_LIB_DIR}/libc++_shared.so" ${OCCT_ANDROID_LIBRARIES}
     )
