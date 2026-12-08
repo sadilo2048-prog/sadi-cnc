@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 
 namespace {
 struct Vec3 {
@@ -270,7 +271,7 @@ void MeshView::paint(QPainter *painter)
             const qreal depth = (a.z + b.z + c.z) / 3.0;
             const QColor faceColor = QColor::fromRgbF(
                 0.66 * brightness, 0.49 * brightness, 0.27 * brightness);
-            faces.append({points, depth, faceColor});
+            faces.append({points, depth, faceColor, int(i / 3)});
         }
 
         std::sort(faces.begin(), faces.end(), [](const MeshFace &a, const MeshFace &b) {
@@ -282,9 +283,9 @@ void MeshView::paint(QPainter *painter)
             QPolygonF polygon;
             for (const Vec3 &point : face.points)
                 polygon << project(point);
-            const int tri = int(&face - faces.constData());
-            painter->setBrush(tri == m_selectedTriangle ? QColor("#E8B94F") : face.color);
-            painter->setPen(QPen(tri == m_selectedTriangle ? QColor("#FFF1C7") : QColor("#B9945D"), tri == m_selectedTriangle ? 2.0 : 0.55));
+            const bool selected = face.triangleIndex == m_selectedTriangle;
+            painter->setBrush(selected ? QColor("#E8B94F") : face.color);
+            painter->setPen(QPen(selected ? QColor("#FFF1C7") : QColor("#B9945D"), selected ? 2.0 : 0.55));
             painter->drawPolygon(polygon);
         }
     } else {
