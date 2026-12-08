@@ -7,11 +7,12 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build-android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
 
     steps:
       - name: Checkout
@@ -32,6 +33,26 @@ jobs:
         run: |
           echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Download latest successful OCCT Android artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          OCCT_RUN_ID="$(gh run list --workflow occt-android-build.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          if [ -z "$OCCT_RUN_ID" ] || [ "$OCCT_RUN_ID" = "null" ]; then
+            echo "No successful OCCT Android build was found on main."
+            exit 1
+          fi
+          echo "Using OCCT workflow run: $OCCT_RUN_ID"
+          mkdir -p third_party/occt
+          gh run download "$OCCT_RUN_ID" --name occt-8.0.1-android-arm64 --dir third_party/occt
+          test -f third_party/occt/lib/libTKDESTEP.so
+          test -f third_party/occt/lib/libTKMesh.so
+          cp "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" third_party/occt/lib/
+          echo "OCCT libraries and Android C++ runtime staged successfully."
+          find third_party/occt/lib -maxdepth 1 -name 'lib*.so' | wc -l
 
       - name: Install Qt 6 for Android
         uses: jurplel/install-qt-action@v4.4.1
