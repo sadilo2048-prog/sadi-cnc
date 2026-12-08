@@ -61,6 +61,7 @@ struct MeshFace {
     std::array<Vec3, 3> points;
     qreal depth;
     QColor color;
+    int triangleIndex;
 };
 }
 
