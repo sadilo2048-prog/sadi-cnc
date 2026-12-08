@@ -39,7 +39,7 @@ ApplicationWindow {
 
     function restoreProjectModel(project) {
         stepImporter.clearModel()
-        meshView.setMesh([])
+        meshView.clearMesh()
         viewerDialog.title = "نمایشگر سه‌بعدی"
         if (!project || !project.modelPath || project.modelPath.length === 0)
             return
@@ -393,7 +393,7 @@ ApplicationWindow {
             if (project && project.id) {
                 setActiveProject(project)
                 stepImporter.clearModel()
-                meshView.setMesh([])
+                meshView.clearMesh()
                 viewerDialog.title = "نمایشگر سه‌بعدی"
                 refreshProjects()
                 projectCreatedNotice.open()
