@@ -673,23 +673,14 @@ ApplicationWindow {
                     anchors.margins: 10
                     spacing: 4
                     Text {
-                        text: selectedEdgeInfo.edgeNumber ? "لبه انتخاب‌شده  •  شماره " + selectedEdgeInfo.edgeNumber
-                              : selectedFaceInfo.faceNumber ? "وجه انتخاب‌شده  •  شماره " + selectedFaceInfo.faceNumber
+                        Layout.fillWidth: true
+                        text: selectedEdgeInfo.edgeNumber
+                              ? "لبه انتخاب‌شده • شماره " + selectedEdgeInfo.edgeNumber
+                                + "\\n" + (selectedEdgeInfo.edgeSummary || ("نوع: " + (selectedEdgeInfo.curveTypeLabel || "نامشخص")
+                                + " | طول: " + Number(selectedEdgeInfo.edgeLengthMm || 0).toFixed(3) + " mm"))
+                              : selectedFaceInfo.faceNumber ? "وجه انتخاب‌شده • شماره " + selectedFaceInfo.faceNumber
                               : "انتخاب هندسه"
                         color: window.gold; font.pixelSize: 12; font.bold: true
-                    }
-                    Text {
-                        visible: !!selectedEdgeInfo.edgeNumber
-                        Layout.fillWidth: true
-                        text: "نوع منحنی: " + (selectedEdgeInfo.curveTypeLabel || "نامشخص")
-                        color: "#E6E9EC"; font.pixelSize: 11
-                        wrapMode: Text.Wrap
-                    }
-                    Text {
-                        visible: !!selectedEdgeInfo.edgeNumber
-                        Layout.fillWidth: true
-                        text: "طول دقیق لبه: " + Number(selectedEdgeInfo.edgeLengthMm || 0).toFixed(3) + " میلی‌متر"
-                        color: "#E6E9EC"; font.pixelSize: 11
                         wrapMode: Text.Wrap
                     }
                     Text {
