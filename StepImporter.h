@@ -12,6 +12,7 @@ class StepImporter : public QObject
     Q_PROPERTY(QString dimensions READ dimensions NOTIFY modelChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY modelChanged)
     Q_PROPERTY(QVariantList meshVertices READ meshVertices NOTIFY modelChanged)
+    Q_PROPERTY(QString savedFilePath READ savedFilePath NOTIFY modelChanged)
 
 public:
     explicit StepImporter(QObject *parent = nullptr);
@@ -21,8 +22,11 @@ public:
     QString dimensions() const { return m_dimensions; }
     QString errorMessage() const { return m_errorMessage; }
     QVariantList meshVertices() const { return m_meshVertices; }
+    QString savedFilePath() const { return m_savedFilePath; }
 
     Q_INVOKABLE bool importStep(const QUrl &sourceUrl);
+    Q_INVOKABLE bool importStepForProject(const QUrl &sourceUrl, const QString &projectId);
+    Q_INVOKABLE bool importStepPath(const QString &localPath);
 
 signals:
     void modelChanged();
@@ -33,4 +37,5 @@ private:
     QString m_dimensions;
     QString m_errorMessage;
     QVariantList m_meshVertices;
+    QString m_savedFilePath;
 };
