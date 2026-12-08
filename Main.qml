@@ -496,7 +496,6 @@ ApplicationWindow {
             text: "نام پروژه را وارد کن و دوباره تلاش کن."
             color: "#E8E9EA"
             wrapMode: Text.WordWrap
-            padding: 8
         }
         background: Rectangle {
             color: "#20262D"
