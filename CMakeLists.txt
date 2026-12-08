@@ -79,22 +79,23 @@ if(ANDROID)
         QT_ANDROID_EXTRA_LIBS "${OCCT_LIB_DIR}/libc++_shared.so" ${OCCT_ANDROID_LIBRARIES}
     )
 
+    set(OCCT_RESOURCE_DIR "${OCCT_ROOT}/share/opencascade/resources")
     qt_add_resources(sadi-cnc "occt_resources"
         PREFIX "/occt"
-        BASE "${OCCT_ROOT}/share/opencascade/resources"
+        BASE "${OCCT_RESOURCE_DIR}"
         FILES
-            StdResource/Standard
-            StdResource/StandardLite
-            StdResource/Plugin
-            StdResource/XCAF
-            StdResource/TObj
-            StdResource/MigrationSheet.txt
-            XSTEPResource/STEP
-            XSTEPResource/IGES
-            XSMessage/XSTEP.us
-            XSMessage/XSTEP.fr
-            UnitsAPI/Units.dat
-            BOPAlgo/BOPAlgo.msg
+            "${OCCT_RESOURCE_DIR}/StdResource/Standard"
+            "${OCCT_RESOURCE_DIR}/StdResource/StandardLite"
+            "${OCCT_RESOURCE_DIR}/StdResource/Plugin"
+            "${OCCT_RESOURCE_DIR}/StdResource/XCAF"
+            "${OCCT_RESOURCE_DIR}/StdResource/TObj"
+            "${OCCT_RESOURCE_DIR}/StdResource/MigrationSheet.txt"
+            "${OCCT_RESOURCE_DIR}/XSTEPResource/STEP"
+            "${OCCT_RESOURCE_DIR}/XSTEPResource/IGES"
+            "${OCCT_RESOURCE_DIR}/XSMessage/XSTEP.us"
+            "${OCCT_RESOURCE_DIR}/XSMessage/XSTEP.fr"
+            "${OCCT_RESOURCE_DIR}/UnitsAPI/Units.dat"
+            "${OCCT_RESOURCE_DIR}/BOPAlgo/BOPAlgo.msg"
     )
 
     set_property(TARGET sadi-cnc PROPERTY
