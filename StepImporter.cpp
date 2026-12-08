@@ -1,6 +1,10 @@
 #include "StepImporter.h"
 
 #include <BRepBndLib.hxx>
+#include <BRepGProp.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <GProp_GProps.hxx>
+#include <GeomAbs_SurfaceType.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
@@ -253,8 +257,12 @@ bool StepImporter::importStep(const QUrl &sourceUrl)
 
     QVariantList vertices;
     int triangleCount = 0;
-    for (TopExp_Explorer explorer(shape, TopAbs_FACE); explorer.More(); explorer.Next()) {
+    QVector<TopoDS_Face> importedFaces;
+    QVariantList triangleFaceIndices;
+    int faceIndex = 0;
+    for (TopExp_Explorer explorer(shape, TopAbs_FACE); explorer.More(); explorer.Next(), ++faceIndex) {
         const TopoDS_Face face = TopoDS::Face(explorer.Current());
+        importedFaces.append(face);
         TopLoc_Location location;
         const Handle(Poly_Triangulation) triangulation = BRep_Tool::Triangulation(face, location);
         if (triangulation.IsNull())
@@ -280,6 +288,7 @@ bool StepImporter::importStep(const QUrl &sourceUrl)
                 triangulation->Node(c).Transformed(transform)
             };
 
+            triangleFaceIndices.append(faceIndex);
             for (const gp_Pnt &point : points) {
                 vertices.append(point.X());
                 vertices.append(point.Y());
@@ -295,6 +304,8 @@ bool StepImporter::importStep(const QUrl &sourceUrl)
     }
 
     m_meshVertices = vertices;
+    m_meshFaceIndices = triangleFaceIndices;
+    m_faces = importedFaces;
     m_loaded = true;
     m_modelName = sourceUrl.fileName();
     if (m_modelName.isEmpty())
@@ -373,6 +384,39 @@ bool StepImporter::importStepForProject(const QUrl &sourceUrl, const QString &pr
     return true;
 }
 
+QVariantMap StepImporter::faceInfoForTriangle(int triangleIndex) const
+{
+    QVariantMap result;
+    if (triangleIndex < 0 || triangleIndex >= m_meshFaceIndices.size()) return result;
+    const int faceIndex = m_meshFaceIndices.at(triangleIndex).toInt();
+    if (faceIndex < 0 || faceIndex >= m_faces.size()) return result;
+    const TopoDS_Face &face = m_faces.at(faceIndex);
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(face, props);
+    const gp_Pnt center = props.CentreOfMass();
+    BRepAdaptor_Surface surface(face, Standard_True);
+    QString type;
+    switch (surface.GetType()) {
+    case GeomAbs_Plane: type = QStringLiteral("صفحه"); break;
+    case GeomAbs_Cylinder: type = QStringLiteral("استوانه"); break;
+    case GeomAbs_Cone: type = QStringLiteral("مخروط"); break;
+    case GeomAbs_Sphere: type = QStringLiteral("کره"); break;
+    case GeomAbs_Torus: type = QStringLiteral("توروس"); break;
+    case GeomAbs_BezierSurface: type = QStringLiteral("بزیر"); break;
+    case GeomAbs_BSplineSurface: type = QStringLiteral("B-Spline"); break;
+    case GeomAbs_SurfaceOfRevolution: type = QStringLiteral("دورانی"); break;
+    case GeomAbs_SurfaceOfExtrusion: type = QStringLiteral("اکسترود"); break;
+    default: type = QStringLiteral("سطح آزاد"); break;
+    }
+    result.insert(QStringLiteral("faceNumber"), faceIndex + 1);
+    result.insert(QStringLiteral("surfaceType"), type);
+    result.insert(QStringLiteral("area"), props.Mass());
+    result.insert(QStringLiteral("centerX"), center.X());
+    result.insert(QStringLiteral("centerY"), center.Y());
+    result.insert(QStringLiteral("centerZ"), center.Z());
+    return result;
+}
+
 void StepImporter::clearModel()
 {
     m_loaded = false;
@@ -380,6 +424,8 @@ void StepImporter::clearModel()
     m_dimensions.clear();
     m_errorMessage.clear();
     m_meshVertices.clear();
+    m_meshFaceIndices.clear();
+    m_faces.clear();
     m_savedFilePath.clear();
     emit modelChanged();
 }
