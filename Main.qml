@@ -38,6 +38,9 @@ ApplicationWindow {
     }
 
     function restoreProjectModel(project) {
+        stepImporter.clearModel()
+        meshView.setMesh([])
+        viewerDialog.title = "نمایشگر سه‌بعدی"
         if (!project || !project.modelPath || project.modelPath.length === 0)
             return
         if (stepImporter.importStepPath(project.modelPath)) {
@@ -389,6 +392,7 @@ ApplicationWindow {
             const project = projectStore.createProject(newProjectName.text)
             if (project && project.id) {
                 setActiveProject(project)
+                stepImporter.clearModel()
                 meshView.setMesh([])
                 viewerDialog.title = "نمایشگر سه‌بعدی"
                 refreshProjects()
@@ -748,7 +752,8 @@ ApplicationWindow {
                     saveMessage.text = "مدل سه‌بعدی در پروژه ذخیره شد و پس از بستن برنامه قابل بازیابی است."
                     saveNotice.open()
                 } else {
-                    stepImportErrorDialog.open()
+                    saveMessage.text = "فایل وارد شد، اما ثبت مشخصات مدل در پروژه ناموفق بود. دوباره ذخیره را امتحان کن."
+                    saveNotice.open()
                 }
             } else {
                 stepImportErrorDialog.open()
