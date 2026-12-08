@@ -1081,7 +1081,7 @@ ApplicationWindow {
                     onClicked: meshView.zoomFactor = Math.min(3.2, meshView.zoomFactor + 0.15)
                 }
                 Button {
-                    text: "بازنشانی نما"
+                    text: "نمایش کامل مدل"
                     Layout.fillWidth: true
                     implicitHeight: 42
                     onClicked: meshView.resetView()
@@ -1119,7 +1119,7 @@ ApplicationWindow {
 
             Text {
                 Layout.fillWidth: true
-                text: "انتخاب وجه یا لبه: ضربه روی مدل  •  چرخش: کشیدن با یک انگشت  •  زوم: نزدیک/دور کردن دو انگشت"
+                text: "انتخاب لبه/وجه: لمس  •  چرخش: کشیدن با یک انگشت  •  زوم: باز و بسته کردن دو انگشت  •  جابه‌جایی: حرکت هم‌زمان دو انگشت"
                 color: window.muted
                 font.pixelSize: 10
                 horizontalAlignment: Text.AlignHCenter
