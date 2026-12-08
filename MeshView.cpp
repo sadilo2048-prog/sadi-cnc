@@ -3,6 +3,7 @@
 #include <QPainter>
 #include <QPolygonF>
 #include <QLinearGradient>
+#include <QPainterPath>
 #include <QVector>
 #include <QtMath>
 
@@ -144,8 +145,31 @@ void MeshView::setMesh(const QVariantList &flatVertices)
 
     m_meshVertices = std::move(vertices);
     m_selectedTriangle = -1;
+    m_selectedEdge = -1;
     resetView();
     emit modelChanged();
+}
+
+
+void MeshView::setEdges(const QVariantList &edgePolylines)
+{
+    m_edges.clear();
+    m_edges.reserve(edgePolylines.size());
+    for (const QVariant &edgeValue : edgePolylines) {
+        const QVariantList coordinates = edgeValue.toList();
+        QVector<QVector3D> points;
+        points.reserve(coordinates.size() / 3);
+        for (qsizetype i = 0; i + 2 < coordinates.size(); i += 3) {
+            points.append(QVector3D(coordinates.at(i).toFloat(),
+                                    coordinates.at(i + 1).toFloat(),
+                                    coordinates.at(i + 2).toFloat()));
+        }
+        if (points.size() >= 2)
+            m_edges.append(std::move(points));
+    }
+    m_selectedEdge = -1;
+    update();
+    emit selectionChanged();
 }
 
 void MeshView::clearMesh()
@@ -153,7 +177,9 @@ void MeshView::clearMesh()
     if (m_meshVertices.isEmpty())
         return;
     m_meshVertices.clear();
+    m_edges.clear();
     m_selectedTriangle = -1;
+    m_selectedEdge = -1;
     update();
     emit modelChanged();
 }
@@ -167,6 +193,72 @@ void MeshView::setSelectedTriangle(int index)
     update();
     emit selectionChanged();
 }
+
+void MeshView::setSelectedEdge(int index)
+{
+    const int value = (index >= 0 && index < m_edges.size()) ? index : -1;
+    if (m_selectedEdge == value)
+        return;
+    m_selectedEdge = value;
+    update();
+    emit selectionChanged();
+}
+
+int MeshView::pickEdgeAt(qreal x, qreal y)
+{
+    if (m_meshVertices.isEmpty() || m_edges.isEmpty() || width() < 2 || height() < 2) {
+        setSelectedEdge(-1);
+        return -1;
+    }
+
+    QVector3D lo = m_meshVertices.first(), hi = lo;
+    for (const QVector3D &point : m_meshVertices) {
+        lo.setX(std::min(lo.x(), point.x())); lo.setY(std::min(lo.y(), point.y())); lo.setZ(std::min(lo.z(), point.z()));
+        hi.setX(std::max(hi.x(), point.x())); hi.setY(std::max(hi.y(), point.y())); hi.setZ(std::max(hi.z(), point.z()));
+    }
+    const QVector3D midpoint = (lo + hi) * 0.5f;
+    const QVector3D extent = hi - lo;
+    const qreal largest = std::max<qreal>(0.001, std::max({qreal(extent.x()), qreal(extent.y()), qreal(extent.z())}));
+    const qreal fitScale = 2.5 / largest;
+    const qreal scale = std::min(width(), height()) * 0.92 * m_zoomFactor;
+    const QPointF center(width() * 0.5 + m_panX, height() * 0.49 + m_panY);
+    auto project = [&](const QVector3D &point) {
+        const QVector3D normalizedPoint = (point - midpoint) * float(fitScale);
+        const Vec3 rotated = rotatePoint({normalizedPoint.x(), normalizedPoint.y(), normalizedPoint.z()},
+                                         m_rotationX, m_rotationY);
+        const qreal depth = std::max<qreal>(1.0, 5.2 - rotated.z);
+        return QPointF(center.x() + rotated.x * scale / depth,
+                       center.y() - rotated.y * scale / depth);
+    };
+
+    const QPointF target(x, y);
+    qreal bestDistanceSquared = 12.0 * 12.0;
+    int selected = -1;
+    for (int edgeIndex = 0; edgeIndex < m_edges.size(); ++edgeIndex) {
+        const auto &points = m_edges.at(edgeIndex);
+        for (qsizetype i = 0; i + 1 < points.size(); ++i) {
+            const QPointF a = project(points.at(i));
+            const QPointF b = project(points.at(i + 1));
+            const QPointF ab = b - a;
+            const qreal lengthSquared = ab.x() * ab.x() + ab.y() * ab.y();
+            if (lengthSquared < 0.0001)
+                continue;
+            const QPointF ap = target - a;
+            const qreal t = qBound<qreal>(0.0, (ap.x() * ab.x() + ap.y() * ab.y()) / lengthSquared, 1.0);
+            const QPointF nearest = a + ab * t;
+            const qreal dx = target.x() - nearest.x();
+            const qreal dy = target.y() - nearest.y();
+            const qreal distanceSquared = dx * dx + dy * dy;
+            if (distanceSquared < bestDistanceSquared) {
+                bestDistanceSquared = distanceSquared;
+                selected = edgeIndex;
+            }
+        }
+    }
+    setSelectedEdge(selected);
+    return selected;
+}
+
 int MeshView::pickTriangleAt(qreal x, qreal y)
 {
     if (m_meshVertices.isEmpty() || width() < 2 || height() < 2) return -1;
@@ -288,6 +380,25 @@ void MeshView::paint(QPainter *painter)
             painter->setBrush(selected ? QColor("#E8B94F") : face.color);
             painter->setPen(QPen(selected ? QColor("#FFF1C7") : QColor("#B9945D"), selected ? 2.0 : 0.55));
             painter->drawPolygon(polygon);
+        }
+
+        auto projectEdgePoint = [&](const QVector3D &point) {
+            const QVector3D normalizedPoint = (point - midpoint) * float(fitScale);
+            return project({normalizedPoint.x(), normalizedPoint.y(), normalizedPoint.z()});
+        };
+        for (int edgeIndex = 0; edgeIndex < m_edges.size(); ++edgeIndex) {
+            const auto &points = m_edges.at(edgeIndex);
+            if (points.size() < 2)
+                continue;
+            QPainterPath edgePath;
+            edgePath.moveTo(projectEdgePoint(points.first()));
+            for (qsizetype i = 1; i < points.size(); ++i)
+                edgePath.lineTo(projectEdgePoint(points.at(i)));
+            const bool selected = edgeIndex == m_selectedEdge;
+            painter->setBrush(Qt::NoBrush);
+            painter->setPen(QPen(selected ? QColor("#FFF0B8") : QColor("#C9A66B"),
+                                 selected ? 3.0 : 0.75, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            painter->drawPath(edgePath);
         }
     } else {
         const std::array<Vec3, 8> vertices{{
