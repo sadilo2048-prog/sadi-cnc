@@ -478,7 +478,6 @@ ApplicationWindow {
             text: "پروژه روی حافظه داخلی برنامه ذخیره شد. با بازکردن دوباره برنامه نیز در فهرست پروژه‌ها باقی می‌ماند."
             color: "#E8E9EA"
             wrapMode: Text.WordWrap
-            padding: 8
         }
         background: Rectangle {
             color: "#20262D"
