@@ -22,6 +22,8 @@ ApplicationWindow {
     property string activeUpdatedAt: ""
     property var selectedFaceInfo: ({})
     property var selectedEdgeInfo: ({})
+    property bool edgeSelectionMode: false
+    property string selectionHint: ""
 
     function refreshProjects() {
         projectsModel.clear()
@@ -636,15 +638,24 @@ ApplicationWindow {
 
                     onReleased: {
                         if (Math.abs(mouse.x - pressX) < 4 && Math.abs(mouse.y - pressY) < 4) {
-                            const edge = meshView.pickEdgeAt(mouse.x, mouse.y)
-                            if (edge >= 0) {
-                                selectedEdgeInfo = stepImporter.edgeInfoForIndex(edge)
+                            if (window.edgeSelectionMode) {
+                                const edge = meshView.pickEdgeAt(mouse.x, mouse.y)
                                 selectedFaceInfo = ({})
                                 meshView.setSelectedTriangle(-1)
+                                if (edge >= 0) {
+                                    selectedEdgeInfo = stepImporter.edgeInfoForIndex(edge)
+                                    selectionHint = ""
+                                } else {
+                                    selectedEdgeInfo = ({})
+                                    meshView.setSelectedEdge(-1)
+                                    selectionHint = "لبه‌ای در محدوده لمس پیدا نشد؛ روی خط مرزی طلایی مدل ضربه بزن یا بزرگ‌نمایی کن."
+                                }
                             } else {
+                                meshView.setSelectedEdge(-1)
                                 selectedEdgeInfo = ({})
                                 const tri = meshView.pickTriangleAt(mouse.x, mouse.y)
                                 selectedFaceInfo = tri >= 0 ? stepImporter.faceInfoForTriangle(tri) : ({})
+                                selectionHint = ""
                             }
                         }
                     }
@@ -700,8 +711,44 @@ ApplicationWindow {
                     }
                     Text {
                         visible: !selectedEdgeInfo.edgeNumber && !selectedFaceInfo.faceNumber
-                        text: "برای انتخاب وجه یا لبه، روی مدل ضربه بزن."
+                        text: window.selectionHint.length > 0 ? window.selectionHint
+                              : window.edgeSelectionMode ? "حالت انتخاب لبه فعال است؛ روی خط مرزی مدل ضربه بزن."
+                              : "حالت انتخاب وجه فعال است؛ روی سطح مدل ضربه بزن."
                         color: window.muted; font.pixelSize: 10
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Button {
+                    Layout.fillWidth: true
+                    implicitHeight: 40
+                    text: window.edgeSelectionMode ? "✓ انتخاب لبه" : "انتخاب لبه"
+                    highlighted: window.edgeSelectionMode
+                    onClicked: {
+                        window.edgeSelectionMode = true
+                        window.selectionHint = "حالت انتخاب لبه فعال شد؛ روی خط مرزی مدل ضربه بزن."
+                        selectedFaceInfo = ({})
+                        selectedEdgeInfo = ({})
+                        meshView.setSelectedTriangle(-1)
+                        meshView.setSelectedEdge(-1)
+                    }
+                }
+                Button {
+                    Layout.fillWidth: true
+                    implicitHeight: 40
+                    text: !window.edgeSelectionMode ? "✓ انتخاب وجه" : "انتخاب وجه"
+                    highlighted: !window.edgeSelectionMode
+                    onClicked: {
+                        window.edgeSelectionMode = false
+                        window.selectionHint = "حالت انتخاب وجه فعال شد؛ روی سطح مدل ضربه بزن."
+                        selectedFaceInfo = ({})
+                        selectedEdgeInfo = ({})
+                        meshView.setSelectedTriangle(-1)
+                        meshView.setSelectedEdge(-1)
                     }
                 }
             }
