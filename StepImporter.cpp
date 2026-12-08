@@ -322,7 +322,10 @@ bool StepImporter::importStep(const QUrl &sourceUrl)
         }
         if (points.size() >= 6) {
             importedEdges.append(edge);
-            edgePolylines.append(points);
+            // Keep each edge polyline as one nested QVariant value.
+            // QList::append(QList) would flatten all coordinates into the outer list,
+            // while MeshView::setEdges expects one coordinate list per edge.
+            edgePolylines.append(QVariant::fromValue(points));
         }
     }
 
