@@ -51,6 +51,9 @@ bool prepareOcctResources(QString *resourceRoot)
         QStringLiteral("StdResource/Plugin"),
         QStringLiteral("StdResource/XCAF"),
         QStringLiteral("StdResource/TObj"),
+        QStringLiteral("TObj/TObj.msg"),
+        QStringLiteral("SHMessage/SHAPE.us"),
+        QStringLiteral("SHMessage/SHAPE.fr"),
         QStringLiteral("StdResource/MigrationSheet.txt"),
         QStringLiteral("XSTEPResource/STEP"),
         QStringLiteral("XSTEPResource/IGES"),
@@ -71,12 +74,13 @@ bool prepareOcctResources(QString *resourceRoot)
     qputenv("CSF_STEPDefaults", (root + QStringLiteral("/XSTEPResource")).toLocal8Bit());
     qputenv("CSF_IGESDefaults", (root + QStringLiteral("/XSTEPResource")).toLocal8Bit());
     qputenv("CSF_XSMessage", (root + QStringLiteral("/XSMessage")).toLocal8Bit());
+    qputenv("CSF_SHMessage", (root + QStringLiteral("/SHMessage")).toLocal8Bit());
     qputenv("CSF_StandardDefaults", (root + QStringLiteral("/StdResource")).toLocal8Bit());
     qputenv("CSF_StandardLiteDefaults", (root + QStringLiteral("/StdResource")).toLocal8Bit());
     qputenv("CSF_PluginDefaults", (root + QStringLiteral("/StdResource")).toLocal8Bit());
     qputenv("CSF_XCAFDefaults", (root + QStringLiteral("/StdResource")).toLocal8Bit());
     qputenv("CSF_TObjDefaults", (root + QStringLiteral("/StdResource")).toLocal8Bit());
-    qputenv("CSF_TObjMessage", (root + QStringLiteral("/StdResource")).toLocal8Bit());
+    qputenv("CSF_TObjMessage", (root + QStringLiteral("/TObj")).toLocal8Bit());
     qputenv("CSF_MIGRATION_TYPES",
             (root + QStringLiteral("/StdResource/MigrationSheet.txt")).toLocal8Bit());
     qputenv("CSF_LANGUAGE", "us");
