@@ -935,6 +935,30 @@ ApplicationWindow {
                     property real baseCentroidX: 0.0
                     property real baseCentroidY: 0.0
 
+                    function updatePinchTransform() {
+                        if (!active)
+                            return
+
+                        const nextZoom = Math.max(0.45, Math.min(3.2, baseZoom * scale))
+                        const ratio = nextZoom / baseZoom
+                        const currentCentroidX = centroid.position.x - 1
+                        const currentCentroidY = centroid.position.y - 1
+
+                        // pan values are offsets from the viewport center, not
+                        // absolute screen coordinates. Keep the initial pinch
+                        // point anchored while also following centroid movement.
+                        const viewportCenterX = meshView.width * 0.5
+                        const viewportCenterY = meshView.height * 0.49
+                        const anchoredPanX = basePanX
+                            + (baseCentroidX - viewportCenterX - basePanX) * (1.0 - ratio)
+                        const anchoredPanY = basePanY
+                            + (baseCentroidY - viewportCenterY - basePanY) * (1.0 - ratio)
+
+                        meshView.zoomFactor = nextZoom
+                        meshView.panX = anchoredPanX + currentCentroidX - baseCentroidX
+                        meshView.panY = anchoredPanY + currentCentroidY - baseCentroidY
+                    }
+
                     onActiveChanged: {
                         if (active) {
                             baseZoom = meshView.zoomFactor
@@ -945,15 +969,8 @@ ApplicationWindow {
                         }
                     }
 
-                    onScaleChanged: {
-                        if (!active)
-                            return
-                        const nextZoom = Math.max(0.45, Math.min(3.2, baseZoom * scale))
-                        const ratio = nextZoom / baseZoom
-                        meshView.zoomFactor = nextZoom
-                        meshView.panX = baseCentroidX - (baseCentroidX - basePanX) * ratio
-                        meshView.panY = baseCentroidY - (baseCentroidY - basePanY) * ratio
-                    }
+                    onScaleChanged: updatePinchTransform()
+                    onCentroidChanged: updatePinchTransform()
                 }
             }
 
