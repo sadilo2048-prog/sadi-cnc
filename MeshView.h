@@ -4,6 +4,7 @@
 #include <QVector>
 #include <QVector3D>
 #include <QVariantList>
+#include <QVariantMap>
 
 class QPainter;
 
@@ -19,6 +20,11 @@ class MeshView : public QQuickPaintedItem
     Q_PROPERTY(int selectedTriangle READ selectedTriangle NOTIFY selectionChanged)
     Q_PROPERTY(int selectedEdge READ selectedEdge NOTIFY selectionChanged)
     Q_PROPERTY(int edgeCount READ edgeCount NOTIFY modelChanged)
+    Q_PROPERTY(int edgePointCount READ edgePointCount NOTIFY modelChanged)
+    Q_PROPERTY(int paintedEdgeLabelCount READ paintedEdgeLabelCount NOTIFY diagnosticsChanged)
+    Q_PROPERTY(int paintCount READ paintCount NOTIFY diagnosticsChanged)
+    Q_PROPERTY(int lastPaintWidth READ lastPaintWidth NOTIFY diagnosticsChanged)
+    Q_PROPERTY(int lastPaintHeight READ lastPaintHeight NOTIFY diagnosticsChanged)
     Q_PROPERTY(bool showEdgeNumbers READ showEdgeNumbers WRITE setShowEdgeNumbers NOTIFY selectionChanged)
 
 public:
@@ -33,6 +39,15 @@ public:
     int selectedTriangle() const { return m_selectedTriangle; }
     int selectedEdge() const { return m_selectedEdge; }
     int edgeCount() const { return m_edges.size(); }
+    int edgePointCount() const {
+        int count = 0;
+        for (const auto &edge : m_edges) count += edge.size();
+        return count;
+    }
+    int paintedEdgeLabelCount() const { return m_paintedEdgeLabelCount; }
+    int paintCount() const { return m_paintCount; }
+    int lastPaintWidth() const { return m_lastPaintWidth; }
+    int lastPaintHeight() const { return m_lastPaintHeight; }
     bool showEdgeNumbers() const { return m_showEdgeNumbers; }
 
     void setRotationX(qreal value);
@@ -49,6 +64,7 @@ public:
     Q_INVOKABLE void setSelectedTriangle(int index);
     Q_INVOKABLE int pickEdgeAt(qreal x, qreal y);
     Q_INVOKABLE void setSelectedEdge(int index);
+    Q_INVOKABLE QVariantMap diagnosticSnapshot() const;
     void setShowEdgeNumbers(bool value);
 
     void paint(QPainter *painter) override;
@@ -57,6 +73,7 @@ signals:
     void viewChanged();
     void modelChanged();
     void selectionChanged();
+    void diagnosticsChanged();
 
 private:
     qreal m_rotationX = -24.0;
@@ -69,4 +86,8 @@ private:
     int m_selectedTriangle = -1;
     int m_selectedEdge = -1;
     bool m_showEdgeNumbers = false;
+    int m_paintedEdgeLabelCount = 0;
+    int m_paintCount = 0;
+    int m_lastPaintWidth = 0;
+    int m_lastPaintHeight = 0;
 };
