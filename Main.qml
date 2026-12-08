@@ -21,6 +21,7 @@ ApplicationWindow {
     property string activeCreatedAt: ""
     property string activeUpdatedAt: ""
     property var selectedFaceInfo: ({})
+    property var selectedEdgeInfo: ({})
 
     function refreshProjects() {
         projectsModel.clear()
@@ -46,6 +47,9 @@ ApplicationWindow {
             return
         if (stepImporter.importStepPath(project.modelPath)) {
             meshView.setMesh(stepImporter.meshVertices)
+            meshView.setEdges(stepImporter.meshEdges)
+            selectedFaceInfo = ({})
+            selectedEdgeInfo = ({})
             viewerDialog.title = "نمایشگر سه‌بعدی — مدل ذخیره‌شده"
             saveMessage.text = "مدل «" + project.modelName + "» با موفقیت از پروژه بازیابی شد."
         } else {
@@ -632,8 +636,15 @@ ApplicationWindow {
 
                     onReleased: {
                         if (Math.abs(mouse.x - pressX) < 4 && Math.abs(mouse.y - pressY) < 4) {
-                            const tri = meshView.pickTriangleAt(mouse.x, mouse.y)
-                            selectedFaceInfo = tri >= 0 ? stepImporter.faceInfoForTriangle(tri) : ({})
+                            const edge = meshView.pickEdgeAt(mouse.x, mouse.y)
+                            if (edge >= 0) {
+                                selectedEdgeInfo = stepImporter.edgeInfoForIndex(edge)
+                                selectedFaceInfo = ({})
+                            } else {
+                                selectedEdgeInfo = ({})
+                                const tri = meshView.pickTriangleAt(mouse.x, mouse.y)
+                                selectedFaceInfo = tri >= 0 ? stepImporter.faceInfoForTriangle(tri) : ({})
+                            }
                         }
                     }
 
@@ -652,7 +663,7 @@ ApplicationWindow {
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: selectedFaceInfo.faceNumber ? 108 : 50
+                Layout.preferredHeight: selectedEdgeInfo.edgeNumber || selectedFaceInfo.faceNumber ? 108 : 50
                 radius: 12
                 color: "#171D24"
                 border.color: selectedFaceInfo.faceNumber ? window.gold : window.line
@@ -660,10 +671,37 @@ ApplicationWindow {
                     anchors.fill: parent
                     anchors.margins: 10
                     spacing: 4
-                    Text { text: selectedFaceInfo.faceNumber ? "وجه انتخاب‌شده  •  شماره " + selectedFaceInfo.faceNumber : "انتخاب هندسه"; color: window.gold; font.pixelSize: 12; font.bold: true }
-                    Text { visible: !!selectedFaceInfo.faceNumber; text: selectedFaceInfo.surfaceType + "  |  مساحت: " + Number(selectedFaceInfo.area).toFixed(3) + " mm²"; color: "#E6E9EC"; font.pixelSize: 11 }
-                    Text { visible: !!selectedFaceInfo.faceNumber; text: "مرکز: X " + Number(selectedFaceInfo.centerX).toFixed(2) + "  Y " + Number(selectedFaceInfo.centerY).toFixed(2) + "  Z " + Number(selectedFaceInfo.centerZ).toFixed(2) + " mm"; color: window.muted; font.pixelSize: 10 }
-                    Text { visible: !selectedFaceInfo.faceNumber; text: "برای انتخاب یک وجه، روی سطح مدل ضربه بزن."; color: window.muted; font.pixelSize: 10 }
+                    Text {
+                        text: selectedEdgeInfo.edgeNumber ? "لبه انتخاب‌شده  •  شماره " + selectedEdgeInfo.edgeNumber
+                              : selectedFaceInfo.faceNumber ? "وجه انتخاب‌شده  •  شماره " + selectedFaceInfo.faceNumber
+                              : "انتخاب هندسه"
+                        color: window.gold; font.pixelSize: 12; font.bold: true
+                    }
+                    Text {
+                        visible: !!selectedEdgeInfo.edgeNumber
+                        text: selectedEdgeInfo.curveType + "  |  طول دقیق: " + Number(selectedEdgeInfo.length).toFixed(3) + " mm"
+                        color: "#E6E9EC"; font.pixelSize: 11
+                    }
+                    Text {
+                        visible: !!selectedEdgeInfo.edgeNumber
+                        text: "مرکز: X " + Number(selectedEdgeInfo.centerX).toFixed(2) + "  Y " + Number(selectedEdgeInfo.centerY).toFixed(2) + "  Z " + Number(selectedEdgeInfo.centerZ).toFixed(2) + " mm"
+                        color: window.muted; font.pixelSize: 10
+                    }
+                    Text {
+                        visible: !!selectedFaceInfo.faceNumber
+                        text: selectedFaceInfo.surfaceType + "  |  مساحت: " + Number(selectedFaceInfo.area).toFixed(3) + " mm²"
+                        color: "#E6E9EC"; font.pixelSize: 11
+                    }
+                    Text {
+                        visible: !!selectedFaceInfo.faceNumber
+                        text: "مرکز: X " + Number(selectedFaceInfo.centerX).toFixed(2) + "  Y " + Number(selectedFaceInfo.centerY).toFixed(2) + "  Z " + Number(selectedFaceInfo.centerZ).toFixed(2) + " mm"
+                        color: window.muted; font.pixelSize: 10
+                    }
+                    Text {
+                        visible: !selectedEdgeInfo.edgeNumber && !selectedFaceInfo.faceNumber
+                        text: "برای انتخاب وجه یا لبه، روی مدل ضربه بزن."
+                        color: window.muted; font.pixelSize: 10
+                    }
                 }
             }
 
@@ -729,7 +767,7 @@ ApplicationWindow {
 
             Text {
                 Layout.fillWidth: true
-                text: "چرخش: کشیدن روی مدل  •  بزرگ‌نمایی و جابه‌جایی: دکمه‌ها"
+                text: "انتخاب وجه یا لبه: ضربه روی مدل  •  چرخش: کشیدن  •  بزرگ‌نمایی و جابه‌جایی: دکمه‌ها"
                 color: window.muted
                 font.pixelSize: 10
                 horizontalAlignment: Text.AlignHCenter
@@ -774,8 +812,11 @@ ApplicationWindow {
                 if (projectStore.saveProjectModel(activeProjectId, stepImporter.savedFilePath,
                                                   stepImporter.modelName, stepImporter.dimensions)) {
                     meshView.setMesh(stepImporter.meshVertices)
+                    meshView.setEdges(stepImporter.meshEdges)
                     meshView.setSelectedTriangle(-1)
+                    meshView.setSelectedEdge(-1)
                     selectedFaceInfo = ({})
+                    selectedEdgeInfo = ({})
                     viewerDialog.title = "نمایشگر سه‌بعدی — مدل ذخیره‌شده"
                     const project = projectStore.openProject(activeProjectId)
                     setActiveProject(project)
