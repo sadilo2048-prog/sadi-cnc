@@ -46,10 +46,11 @@ if(ANDROID)
         message(FATAL_ERROR "OCCT Android libraries are missing. Download the OCCT workflow artifact before configuring the APK.")
     endif()
 
+    # QT_ANDROID_EXTRA_LIBS are loaded in listed order: dependencies first.
     set(OCCT_ANDROID_LIB_NAMES
-        TKDESTEP TKDE TKXCAF TKXSBase TKVCAF TKCAF TKLCAF TKCDF
-        TKBO TKPrim TKV3d TKService TKMesh TKShHealing TKHLR
-        TKTopAlgo TKGeomAlgo TKBRep TKGeomBase TKG3d TKG2d TKMath TKernel
+        TKernel TKMath TKG2d TKG3d TKGeomBase TKBRep TKDE TKCDF TKLCAF
+        TKGeomAlgo TKTopAlgo TKPrim TKShHealing TKBO TKCAF TKService
+        TKMesh TKHLR TKV3d TKVCAF TKXCAF TKXSBase TKDESTEP
     )
 
     set(OCCT_ANDROID_LIBRARIES)
@@ -66,10 +67,15 @@ if(ANDROID)
     endif()
 
     target_include_directories(sadi-cnc PRIVATE "${OCCT_INCLUDE_DIR}")
-    target_link_libraries(sadi-cnc PRIVATE ${OCCT_ANDROID_LIBRARIES})
+    target_link_libraries(sadi-cnc PRIVATE
+        "${OCCT_LIB_DIR}/libTKDESTEP.so"
+        "${OCCT_LIB_DIR}/libTKMesh.so"
+        "${OCCT_LIB_DIR}/libTKTopAlgo.so"
+        "${OCCT_LIB_DIR}/libTKBRep.so"
+    )
 
     set_property(TARGET sadi-cnc APPEND PROPERTY
-        QT_ANDROID_EXTRA_LIBS ${OCCT_ANDROID_LIBRARIES} "${OCCT_LIB_DIR}/libc++_shared.so"
+        QT_ANDROID_EXTRA_LIBS "${OCCT_LIB_DIR}/libc++_shared.so" ${OCCT_ANDROID_LIBRARIES}
     )
 
     qt_add_resources(sadi-cnc "occt_resources"
