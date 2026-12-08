@@ -194,6 +194,15 @@ void MeshView::setSelectedTriangle(int index)
     emit selectionChanged();
 }
 
+void MeshView::setShowEdgeNumbers(bool value)
+{
+    if (m_showEdgeNumbers == value)
+        return;
+    m_showEdgeNumbers = value;
+    update();
+    emit selectionChanged();
+}
+
 void MeshView::setSelectedEdge(int index)
 {
     const int value = (index >= 0 && index < m_edges.size()) ? index : -1;
@@ -488,9 +497,29 @@ void MeshView::paint(QPainter *painter)
                 edgePath.lineTo(projectEdgePoint(points.at(i)));
             const bool selected = edgeIndex == m_selectedEdge;
             painter->setBrush(Qt::NoBrush);
-            painter->setPen(QPen(selected ? QColor("#FFF0B8") : QColor("#C9A66B"),
-                                 selected ? 3.0 : 0.75, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            painter->setPen(QPen(selected ? QColor("#FFF0B8")
+                                               : (m_showEdgeNumbers ? QColor("#F0C878") : QColor("#C9A66B")),
+                                 selected ? 3.2 : (m_showEdgeNumbers ? 1.25 : 0.75),
+                                 Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
             painter->drawPath(edgePath);
+
+            if (m_showEdgeNumbers) {
+                const QVector3D labelPoint = points.at(points.size() / 2);
+                const QPointF labelPosition = projectEdgePoint(labelPoint);
+                const QString label = QString::number(edgeIndex + 1);
+                const QFont labelFont("Sans Serif", 8, QFont::Bold);
+                painter->setFont(labelFont);
+                const QFontMetricsF metrics(labelFont);
+                const QRectF labelRect(labelPosition.x() - metrics.horizontalAdvance(label) / 2.0 - 4.0,
+                                       labelPosition.y() - metrics.height() / 2.0 - 2.0,
+                                       metrics.horizontalAdvance(label) + 8.0,
+                                       metrics.height() + 4.0);
+                painter->setPen(QPen(selected ? QColor("#FFF0B8") : QColor("#D6AD62"), 1.0));
+                painter->setBrush(QColor(18, 22, 27, 225));
+                painter->drawRoundedRect(labelRect, 4.0, 4.0);
+                painter->setPen(selected ? QColor("#FFF0B8") : QColor("#F4D9A5"));
+                painter->drawText(labelRect, Qt::AlignCenter, label);
+            }
         }
     } else {
         const std::array<Vec3, 8> vertices{{
