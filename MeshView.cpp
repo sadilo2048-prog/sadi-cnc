@@ -214,6 +214,22 @@ void MeshView::setSelectedEdge(int index)
     emit selectionChanged();
 }
 
+QVariantMap MeshView::diagnosticSnapshot() const
+{
+    return {
+        {QStringLiteral("hasModel"), hasModel()},
+        {QStringLiteral("meshVertexCount"), m_meshVertices.size()},
+        {QStringLiteral("edgeCount"), m_edges.size()},
+        {QStringLiteral("edgePointCount"), edgePointCount()},
+        {QStringLiteral("showEdgeNumbers"), m_showEdgeNumbers},
+        {QStringLiteral("selectedEdge"), m_selectedEdge},
+        {QStringLiteral("paintedEdgeLabelCount"), m_paintedEdgeLabelCount},
+        {QStringLiteral("paintCount"), m_paintCount},
+        {QStringLiteral("paintWidth"), m_lastPaintWidth},
+        {QStringLiteral("paintHeight"), m_lastPaintHeight}
+    };
+}
+
 int MeshView::pickEdgeAt(qreal x, qreal y)
 {
     if (m_meshVertices.isEmpty() || m_edges.isEmpty() || width() < 2 || height() < 2) {
@@ -399,6 +415,11 @@ void MeshView::paint(QPainter *painter)
     if (w < 2.0 || h < 2.0)
         return;
 
+    ++m_paintCount;
+    m_lastPaintWidth = qRound(w);
+    m_lastPaintHeight = qRound(h);
+    int drawnEdgeLabels = 0;
+
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, true);
 
@@ -505,6 +526,7 @@ void MeshView::paint(QPainter *painter)
             painter->drawPath(edgePath);
 
             if (m_showEdgeNumbers) {
+                ++drawnEdgeLabels;
                 const QVector3D labelPoint = points.at(points.size() / 2);
                 const QPointF labelPosition = projectEdgePoint(labelPoint);
                 const QString label = QString::number(edgeIndex + 1);
@@ -588,4 +610,12 @@ void MeshView::paint(QPainter *painter)
     }
 
     painter->restore();
+
+    const bool diagnosticValuesChanged =
+        m_paintedEdgeLabelCount != drawnEdgeLabels
+        || m_lastPaintWidth != qRound(w)
+        || m_lastPaintHeight != qRound(h);
+    m_paintedEdgeLabelCount = drawnEdgeLabels;
+    if (diagnosticValuesChanged || m_paintCount == 1)
+        emit diagnosticsChanged();
 }
