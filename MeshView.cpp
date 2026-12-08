@@ -232,7 +232,7 @@ int MeshView::pickEdgeAt(qreal x, qreal y)
     };
 
     const QPointF target(x, y);
-    qreal bestDistanceSquared = 12.0 * 12.0;
+    qreal bestDistanceSquared = 28.0 * 28.0;
     int selected = -1;
     for (int edgeIndex = 0; edgeIndex < m_edges.size(); ++edgeIndex) {
         const auto &points = m_edges.at(edgeIndex);
