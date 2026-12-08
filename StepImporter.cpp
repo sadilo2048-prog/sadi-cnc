@@ -24,6 +24,7 @@
 #include <QStandardPaths>
 #include <QSaveFile>
 #include <QTemporaryFile>
+#include <QUuid>
 #include <QUrl>
 
 #include <algorithm>
@@ -358,4 +359,15 @@ bool StepImporter::importStepForProject(const QUrl &sourceUrl, const QString &pr
     m_modelName = originalName;
     emit modelChanged();
     return true;
+}
+
+void StepImporter::clearModel()
+{
+    m_loaded = false;
+    m_modelName.clear();
+    m_dimensions.clear();
+    m_errorMessage.clear();
+    m_meshVertices.clear();
+    m_savedFilePath.clear();
+    emit modelChanged();
 }
