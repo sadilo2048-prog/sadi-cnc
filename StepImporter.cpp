@@ -327,12 +327,24 @@ bool StepImporter::importStepForProject(const QUrl &sourceUrl, const QString &pr
         return false;
     }
 
-    const QString extension = QFileInfo(sourceUrl.fileName()).suffix().toLower();
-    if (extension != QStringLiteral("step") && extension != QStringLiteral("stp")) {
+    // Android document providers may return a temporary/content URL whose
+    // display name has no extension. In that case, allow the file through and
+    // let OCCT validate its actual STEP contents. Reject only a known,
+    // conflicting extension.
+    QString sourceName = sourceUrl.fileName();
+    if (sourceName.isEmpty())
+        sourceName = QFileInfo(sourceUrl.path()).fileName();
+
+    QString extension = QFileInfo(sourceName).suffix().toLower();
+    if (!extension.isEmpty()
+        && extension != QStringLiteral("step")
+        && extension != QStringLiteral("stp")) {
         m_errorMessage = QStringLiteral("فقط فایل‌های STEP و STP قابل ذخیره هستند.");
         emit modelChanged();
         return false;
     }
+    if (extension.isEmpty())
+        extension = QStringLiteral("step");
 
     const QString projectDirectory =
         QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
