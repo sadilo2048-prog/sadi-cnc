@@ -914,9 +914,9 @@ ApplicationWindow {
                     onTranslationChanged: {
                         if (!active)
                             return
-                        meshView.rotationY = startRotationY + translation.x * 0.65
+                        meshView.rotationY = startRotationY + translation.x * 0.52
                         meshView.rotationX = Math.max(-82, Math.min(82,
-                            startRotationX + translation.y * 0.65))
+                            startRotationX + translation.y * 0.52))
                     }
                 }
 
