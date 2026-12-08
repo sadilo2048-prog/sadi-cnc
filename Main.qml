@@ -620,14 +620,18 @@ ApplicationWindow {
                     acceptedButtons: Qt.LeftButton
                     property real previousX: 0
                     property real previousY: 0
+                    property real pressX: 0
+                    property real pressY: 0
 
                     onPressed: {
                         previousX = mouse.x
                         previousY = mouse.y
+                        pressX = mouse.x
+                        pressY = mouse.y
                     }
 
                     onReleased: {
-                        if (Math.abs(mouse.x - previousX) < 4 && Math.abs(mouse.y - previousY) < 4) {
+                        if (Math.abs(mouse.x - pressX) < 4 && Math.abs(mouse.y - pressY) < 4) {
                             const tri = meshView.pickTriangleAt(mouse.x, mouse.y)
                             selectedFaceInfo = tri >= 0 ? stepImporter.faceInfoForTriangle(tri) : ({})
                         }
