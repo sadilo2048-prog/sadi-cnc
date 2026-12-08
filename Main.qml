@@ -37,11 +37,25 @@ ApplicationWindow {
         activeUpdatedAt = project.updatedAt
     }
 
+    function restoreProjectModel(project) {
+        if (!project || !project.modelPath || project.modelPath.length === 0)
+            return
+        if (stepImporter.importStepPath(project.modelPath)) {
+            meshView.setMesh(stepImporter.meshVertices)
+            viewerDialog.title = "نمایشگر سه‌بعدی — مدل ذخیره‌شده"
+            saveMessage.text = "مدل «" + project.modelName + "» با موفقیت از پروژه بازیابی شد."
+        } else {
+            saveMessage.text = "بازیابی مدل پروژه انجام نشد: " + stepImporter.errorMessage
+        }
+        saveNotice.open()
+    }
+
     function openSavedProject(projectId) {
         const project = projectStore.openProject(projectId)
         if (project && project.id) {
             setActiveProject(project)
             projectListDialog.close()
+            restoreProjectModel(project)
         }
     }
 
@@ -375,6 +389,8 @@ ApplicationWindow {
             const project = projectStore.createProject(newProjectName.text)
             if (project && project.id) {
                 setActiveProject(project)
+                meshView.setMesh([])
+                viewerDialog.title = "نمایشگر سه‌بعدی"
                 refreshProjects()
                 projectCreatedNotice.open()
             } else {
@@ -562,7 +578,12 @@ ApplicationWindow {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
-                onClicked: stepFileDialog.open()
+                onClicked: {
+                    if (activeProjectId.length === 0)
+                        projectRequiredNotice.open()
+                    else
+                        stepFileDialog.open()
+                }
             }
 
             Text {
@@ -690,6 +711,25 @@ ApplicationWindow {
         }
     }
 
+
+    Dialog {
+        id: projectRequiredNotice
+        modal: true
+        anchors.centerIn: parent
+        title: "ابتدا پروژه را باز کن"
+        standardButtons: Dialog.Ok
+        contentItem: Text {
+            text: "برای ذخیره دائمی مدل سه‌بعدی، ابتدا یک پروژه جدید بساز یا یکی از پروژه‌های قبلی را باز کن."
+            color: "#E8E9EA"
+            wrapMode: Text.WordWrap
+        }
+        background: Rectangle {
+            color: "#20262D"
+            radius: 14
+            border.color: window.gold
+        }
+    }
+
     QtDialogs.FileDialog {
         id: stepFileDialog
         title: "انتخاب فایل STEP"
@@ -697,9 +737,19 @@ ApplicationWindow {
         nameFilters: ["STEP files (*.step *.stp)", "All files (*)"]
 
         onAccepted: {
-            if (stepImporter.importStep(selectedFile)) {
-                meshView.setMesh(stepImporter.meshVertices)
-                viewerDialog.title = "نمایشگر سه‌بعدی — مدل واقعی"
+            if (stepImporter.importStepForProject(selectedFile, activeProjectId)) {
+                if (projectStore.saveProjectModel(activeProjectId, stepImporter.savedFilePath,
+                                                  stepImporter.modelName, stepImporter.dimensions)) {
+                    meshView.setMesh(stepImporter.meshVertices)
+                    viewerDialog.title = "نمایشگر سه‌بعدی — مدل ذخیره‌شده"
+                    const project = projectStore.openProject(activeProjectId)
+                    setActiveProject(project)
+                    refreshProjects()
+                    saveMessage.text = "مدل سه‌بعدی در پروژه ذخیره شد و پس از بستن برنامه قابل بازیابی است."
+                    saveNotice.open()
+                } else {
+                    stepImportErrorDialog.open()
+                }
             } else {
                 stepImportErrorDialog.open()
             }
