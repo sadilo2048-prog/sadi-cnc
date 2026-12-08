@@ -1064,9 +1064,6 @@ ApplicationWindow {
                 selectedEdgeInfo = ({})
                 if (projectStore.saveProjectModel(activeProjectId, stepImporter.savedFilePath,
                                                   stepImporter.modelName, stepImporter.dimensions)) {
-                    meshView.setSelectedEdge(-1)
-                    selectedFaceInfo = ({})
-                    selectedEdgeInfo = ({})
                     viewerDialog.title = "نمایشگر سه‌بعدی — مدل ذخیره‌شده"
                     const project = projectStore.openProject(activeProjectId)
                     setActiveProject(project)
