@@ -474,8 +474,8 @@ QVariantMap StepImporter::edgeInfoForIndex(int edgeIndex) const
     }
 
     result.insert(QStringLiteral("edgeNumber"), edgeIndex + 1);
-    result.insert(QStringLiteral("curveType"), type);
-    result.insert(QStringLiteral("length"), props.Mass());
+    result.insert(QStringLiteral("curveTypeLabel"), type);
+    result.insert(QStringLiteral("edgeLengthMm"), props.Mass());
     result.insert(QStringLiteral("centerX"), center.X());
     result.insert(QStringLiteral("centerY"), center.Y());
     result.insert(QStringLiteral("centerZ"), center.Z());
