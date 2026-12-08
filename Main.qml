@@ -24,6 +24,71 @@ ApplicationWindow {
     property var selectedEdgeInfo: ({})
     property bool edgeSelectionMode: false
     property string selectionHint: ""
+    property string edgeDiagnosticReport: ""
+
+    function runEdgeDiagnostics() {
+        const snapshot = meshView.diagnosticSnapshot()
+        const importedCount = stepImporter.edgeCount
+        const meshEdgeCount = meshView.edgeCount
+        const pickerCount = edgeNumberPicker.count
+        const checks = []
+        checks.push("عیب‌یاب انتخاب لبه — Sadi CNC")
+        checks.push("مدل STEP بارگذاری شده: " + (stepImporter.loaded ? "بله" : "خیر"))
+        checks.push("تعداد لبه‌های توپولوژیک STEP: " + importedCount)
+        checks.push("تعداد مسیرهای لبه در نمایشگر: " + meshEdgeCount)
+        checks.push("تعداد نقاط مسیرهای لبه: " + snapshot.edgePointCount)
+        checks.push("تعداد گزینه‌های فهرست: " + pickerCount)
+        checks.push("حالت انتخاب لبه: " + (edgeSelectionMode ? "فعال" : "غیرفعال"))
+        checks.push("نمایش شماره لبه‌ها: " + (snapshot.showEdgeNumbers ? "فعال" : "غیرفعال"))
+        checks.push("برچسب‌های واقعاً رسم‌شده: " + snapshot.paintedEdgeLabelCount)
+        checks.push("دفعات رسم نمایشگر: " + snapshot.paintCount)
+        checks.push("اندازه سطح رسم: " + snapshot.paintWidth + " × " + snapshot.paintHeight)
+
+        const problems = []
+        if (!stepImporter.loaded)
+            problems.push("فایل STEP بارگذاری نشده است.")
+        if (importedCount === 0)
+            problems.push("از فایل STEP هیچ لبه قابل استفاده‌ای استخراج نشده است.")
+        if (!snapshot.hasModel)
+            problems.push("مش سه‌بعدی به نمایشگر تحویل نشده است.")
+        if (meshEdgeCount !== importedCount)
+            problems.push("تعداد لبه‌های واردشده و نمایشگر یکسان نیست.")
+        if (pickerCount !== meshEdgeCount)
+            problems.push("فهرست شماره لبه‌ها با تعداد لبه‌های نمایشگر هماهنگ نیست.")
+        if (!edgeSelectionMode)
+            problems.push("حالت انتخاب لبه فعال نیست.")
+        if (!snapshot.showEdgeNumbers)
+            problems.push("نمایش شماره لبه‌ها خاموش است.")
+        if (meshEdgeCount > 0 && snapshot.paintedEdgeLabelCount !== meshEdgeCount)
+            problems.push("همه شماره‌های لبه در آخرین نوبت رسم دیده نشده‌اند؛ بررسی دوباره پس از بازترسیم لازم است.")
+        if (snapshot.paintWidth < 2 || snapshot.paintHeight < 2)
+            problems.push("سطح رسم سه‌بعدی اندازه معتبر ندارد.")
+
+        checks.push("")
+        checks.push(problems.length ? "نتیجه: " + problems.length + " مورد نیازمند بررسی" : "نتیجه: همه آزمون‌های قابل بررسی موفق بودند.")
+        for (let i = 0; i < problems.length; ++i)
+            checks.push((i + 1) + ". " + problems[i])
+        edgeDiagnosticReport = checks.join("\\n")
+    }
+
+    function repairEdgeSelection() {
+        if (!stepImporter.loaded || stepImporter.edgeCount <= 0) {
+            edgeDiagnosticReport += "\\n\\nتعمیر خودکار انجام نشد: ابتدا یک فایل STEP معتبر با لبه قابل استفاده بارگذاری کن."
+            return
+        }
+        if (!meshView.hasModel)
+            meshView.setMesh(stepImporter.meshVertices)
+        meshView.setEdges(stepImporter.meshEdges)
+        edgeSelectionMode = true
+        meshView.showEdgeNumbers = true
+        meshView.setSelectedTriangle(-1)
+        meshView.setSelectedEdge(0)
+        selectedFaceInfo = ({})
+        selectedEdgeInfo = stepImporter.edgeInfoForIndex(0)
+        selectionHint = "عیب‌یاب اتصال لبه‌ها را دوباره برقرار کرد."
+        edgeDiagnosticReport += "\\n\\nتلاش تعمیر انجام شد؛ در حال بررسی مجدد..."
+        Qt.callLater(function() { runEdgeDiagnostics() })
+    }
 
     function refreshProjects() {
         projectsModel.clear()
@@ -597,6 +662,30 @@ ApplicationWindow {
                 }
             }
 
+            Button {
+                text: "عیب‌یابی و تعمیر انتخاب لبه"
+                Layout.fillWidth: true
+                implicitHeight: 42
+                onClicked: {
+                    runEdgeDiagnostics()
+                    edgeDiagnosticsDialog.open()
+                    Qt.callLater(function() { runEdgeDiagnostics() })
+                }
+                background: Rectangle {
+                    radius: 10
+                    color: "#202A25"
+                    border.color: "#6E9A76"
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#C3E0C8"
+                    font.pixelSize: 12
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+
             Text {
                 id: modelStatus
                 Layout.fillWidth: true
@@ -855,6 +944,68 @@ ApplicationWindow {
         }
     }
 
+
+    Dialog {
+        id: edgeDiagnosticsDialog
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(window.width - 28, 520)
+        height: Math.min(window.height - 90, 620)
+        title: "عیب‌یاب انتخاب لبه"
+        standardButtons: Dialog.Close
+
+        contentItem: ColumnLayout {
+            spacing: 10
+            Text {
+                Layout.fillWidth: true
+                text: "آزمون وضعیت STEP، اتصال هندسه، فهرست شماره‌ها و رسم برچسب‌ها"
+                color: "#C5CDD5"
+                wrapMode: Text.WordWrap
+                font.pixelSize: 11
+            }
+            TextArea {
+                id: edgeDiagnosticText
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                text: edgeDiagnosticReport
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.Wrap
+                color: "#E8E9EA"
+                background: Rectangle {
+                    color: "#11171D"
+                    radius: 8
+                    border.color: window.line
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    text: "بررسی دوباره"
+                    Layout.fillWidth: true
+                    onClicked: runEdgeDiagnostics()
+                }
+                Button {
+                    text: "تعمیر خودکار"
+                    Layout.fillWidth: true
+                    highlighted: true
+                    onClicked: repairEdgeSelection()
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                text: "اگر پس از تعمیر مشکل باقی ماند، از همین گزارش عکس بگیر و بفرست."
+                color: window.muted
+                font.pixelSize: 10
+                wrapMode: Text.WordWrap
+            }
+        }
+        background: Rectangle {
+            color: "#20262D"
+            radius: 14
+            border.color: window.gold
+        }
+    }
 
     Dialog {
         id: projectRequiredNotice
