@@ -419,6 +419,7 @@ void MeshView::paint(QPainter *painter)
     m_lastPaintWidth = qRound(w);
     m_lastPaintHeight = qRound(h);
     int drawnEdgeLabels = 0;
+    QVector<QPair<QPointF, QString>> edgeLabels;
 
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, true);
@@ -528,20 +529,8 @@ void MeshView::paint(QPainter *painter)
             if (m_showEdgeNumbers) {
                 ++drawnEdgeLabels;
                 const QVector3D labelPoint = points.at(points.size() / 2);
-                const QPointF labelPosition = projectEdgePoint(labelPoint);
-                const QString label = QString::number(edgeIndex + 1);
-                const QFont labelFont("Sans Serif", 8, QFont::Bold);
-                painter->setFont(labelFont);
-                const QFontMetricsF metrics(labelFont);
-                const QRectF labelRect(labelPosition.x() - metrics.horizontalAdvance(label) / 2.0 - 4.0,
-                                       labelPosition.y() - metrics.height() / 2.0 - 2.0,
-                                       metrics.horizontalAdvance(label) + 8.0,
-                                       metrics.height() + 4.0);
-                painter->setPen(QPen(selected ? QColor("#FFF0B8") : QColor("#D6AD62"), 1.0));
-                painter->setBrush(QColor(18, 22, 27, 225));
-                painter->drawRoundedRect(labelRect, 4.0, 4.0);
-                painter->setPen(selected ? QColor("#FFF0B8") : QColor("#F4D9A5"));
-                painter->drawText(labelRect, Qt::AlignCenter, label);
+                edgeLabels.append(qMakePair(projectEdgePoint(labelPoint),
+                                            QString::number(edgeIndex + 1)));
             }
         }
     } else {
@@ -607,6 +596,28 @@ void MeshView::paint(QPainter *painter)
         painter->setPen(axes[i].second);
         painter->setFont(QFont("Sans Serif", 9, QFont::Bold));
         painter->drawText(end + QPointF(5, -4), labels[i]);
+    }
+
+    // Draw edge numbers last so axes and other overlays cannot cover them.
+    if (m_showEdgeNumbers) {
+        const QFont labelFont("Sans Serif", 10, QFont::Bold);
+        painter->setFont(labelFont);
+        for (const auto &entry : edgeLabels) {
+            const QString &label = entry.second;
+            const QSizeF labelSize(30.0, 25.0);
+            const qreal left = qBound<qreal>(
+                1.0, entry.first.x() - labelSize.width() * 0.5,
+                std::max<qreal>(1.0, w - labelSize.width() - 1.0));
+            const qreal top = qBound<qreal>(
+                1.0, entry.first.y() - labelSize.height() * 0.5,
+                std::max<qreal>(1.0, h - labelSize.height() - 1.0));
+            const QRectF labelRect(left, top, labelSize.width(), labelSize.height());
+            painter->setPen(QPen(QColor("#FFE2A6"), 1.6));
+            painter->setBrush(QColor(8, 12, 17, 245));
+            painter->drawRoundedRect(labelRect, 6.0, 6.0);
+            painter->setPen(QColor("#FFF7E6"));
+            painter->drawText(labelRect, Qt::AlignCenter, label);
+        }
     }
 
     painter->restore();
