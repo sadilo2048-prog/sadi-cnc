@@ -1,0 +1,16 @@
+<RCC>
+  <qresource prefix="/occt">
+    <file alias="StdResource/Standard">third_party/occt/share/opencascade/resources/StdResource/Standard</file>
+    <file alias="StdResource/StandardLite">third_party/occt/share/opencascade/resources/StdResource/StandardLite</file>
+    <file alias="StdResource/Plugin">third_party/occt/share/opencascade/resources/StdResource/Plugin</file>
+    <file alias="StdResource/XCAF">third_party/occt/share/opencascade/resources/StdResource/XCAF</file>
+    <file alias="StdResource/TObj">third_party/occt/share/opencascade/resources/StdResource/TObj</file>
+    <file alias="StdResource/MigrationSheet.txt">third_party/occt/share/opencascade/resources/StdResource/MigrationSheet.txt</file>
+    <file alias="XSTEPResource/STEP">third_party/occt/share/opencascade/resources/XSTEPResource/STEP</file>
+    <file alias="XSTEPResource/IGES">third_party/occt/share/opencascade/resources/XSTEPResource/IGES</file>
+    <file alias="XSMessage/XSTEP.us">third_party/occt/share/opencascade/resources/XSMessage/XSTEP.us</file>
+    <file alias="XSMessage/XSTEP.fr">third_party/occt/share/opencascade/resources/XSMessage/XSTEP.fr</file>
+    <file alias="UnitsAPI/Units.dat">third_party/occt/share/opencascade/resources/UnitsAPI/Units.dat</file>
+    <file alias="BOPAlgo/BOPAlgo.msg">third_party/occt/share/opencascade/resources/BOPAlgo/BOPAlgo.msg</file>
+  </qresource>
+</RCC>
