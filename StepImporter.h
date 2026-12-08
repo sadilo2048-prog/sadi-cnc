@@ -11,6 +11,7 @@ class StepImporter : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool loaded READ loaded NOTIFY modelChanged)
+    Q_PROPERTY(int edgeCount READ edgeCount NOTIFY modelChanged)
     Q_PROPERTY(QString modelName READ modelName NOTIFY modelChanged)
     Q_PROPERTY(QString dimensions READ dimensions NOTIFY modelChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY modelChanged)
@@ -23,6 +24,7 @@ public:
     explicit StepImporter(QObject *parent = nullptr);
 
     bool loaded() const { return m_loaded; }
+    int edgeCount() const { return m_edges.size(); }
     QString modelName() const { return m_modelName; }
     QString dimensions() const { return m_dimensions; }
     QString errorMessage() const { return m_errorMessage; }
