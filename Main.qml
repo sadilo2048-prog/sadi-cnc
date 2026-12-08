@@ -59,10 +59,8 @@ ApplicationWindow {
             problems.push("فهرست شماره لبه‌ها با تعداد لبه‌های نمایشگر هماهنگ نیست.")
         if (!edgeSelectionMode)
             problems.push("حالت انتخاب لبه فعال نیست.")
-        if (!snapshot.showEdgeNumbers)
-            problems.push("نمایش شماره لبه‌ها خاموش است.")
-        if (meshEdgeCount > 0 && snapshot.paintedEdgeLabelCount !== meshEdgeCount)
-            problems.push("همه شماره‌های لبه در آخرین نوبت رسم دیده نشده‌اند؛ بررسی دوباره پس از بازترسیم لازم است.")
+        // Edge labels are intentionally disabled to keep the model readable;
+        // edge count and picker synchronization are the relevant checks.
         if (snapshot.paintWidth < 2 || snapshot.paintHeight < 2)
             problems.push("سطح رسم سه‌بعدی اندازه معتبر ندارد.")
 
@@ -82,7 +80,7 @@ ApplicationWindow {
             meshView.setMesh(stepImporter.meshVertices)
         meshView.setEdges(stepImporter.meshEdges)
         edgeSelectionMode = true
-        meshView.showEdgeNumbers = true
+        meshView.showEdgeNumbers = false
         meshView.setSelectedTriangle(-1)
         meshView.setSelectedEdge(0)
         selectedFaceInfo = ({})
@@ -706,7 +704,11 @@ ApplicationWindow {
                 text: meshView.selectedEdge >= 0
                       ? "لبه انتخاب‌شده: " + (meshView.selectedEdge + 1) + "  •  تغییر شماره"
                       : "انتخاب شماره لبه"
-                onClicked: edgePickerPopup.open()
+                onClicked: {
+                    // Numeric selection does not need dozens of labels over the model.
+                    meshView.showEdgeNumbers = false
+                    edgePickerPopup.open()
+                }
                 background: Rectangle {
                     radius: 10
                     color: "#202A25"
@@ -831,8 +833,9 @@ ApplicationWindow {
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.minimumHeight: 300
+                Layout.fillHeight: false
+                Layout.preferredHeight: Math.max(220, Math.min(300, viewerDialog.height * 0.38))
+                Layout.minimumHeight: 220
                 radius: 14
                 color: "#0D1116"
                 border.color: window.line
@@ -953,8 +956,9 @@ ApplicationWindow {
                     highlighted: window.edgeSelectionMode
                     onClicked: {
                         window.edgeSelectionMode = true
-                        meshView.showEdgeNumbers = true
-                        window.selectionHint = "حالت انتخاب لبه فعال شد؛ لبه‌ها شماره‌گذاری شدند. برای انتخاب از فهرست استفاده کن."
+                        // Keep the model uncluttered; select edges using the number picker.
+                        meshView.showEdgeNumbers = false
+                        window.selectionHint = "حالت انتخاب لبه فعال شد؛ از فهرست شماره‌ها برای انتخاب استفاده کن."
                         selectedFaceInfo = ({})
                         selectedEdgeInfo = ({})
                         meshView.setSelectedTriangle(-1)
