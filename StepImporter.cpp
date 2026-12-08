@@ -3,6 +3,7 @@
 #include <BRepBndLib.hxx>
 #include <BRepGProp.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAdaptor_Curve.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
@@ -13,11 +14,13 @@
 #include <Poly_Triangulation.hxx>
 #include <STEPControl_Reader.hxx>
 #include <TopAbs_Orientation.hxx>
+#include <TopAbs_EDGE.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Edge.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
@@ -32,6 +35,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace {
@@ -297,6 +301,32 @@ bool StepImporter::importStep(const QUrl &sourceUrl)
         }
     }
 
+    QVector<TopoDS_Edge> importedEdges;
+    QVariantList edgePolylines;
+    for (TopExp_Explorer explorer(shape, TopAbs_EDGE); explorer.More(); explorer.Next()) {
+        const TopoDS_Edge edge = TopoDS::Edge(explorer.Current());
+        BRepAdaptor_Curve curve(edge);
+        const Standard_Real first = curve.FirstParameter();
+        const Standard_Real last = curve.LastParameter();
+        if (!std::isfinite(first) || !std::isfinite(last) || last <= first)
+            continue;
+
+        const int segments = curve.GetType() == GeomAbs_Line ? 1 : 24;
+        QVariantList points;
+        for (int sample = 0; sample <= segments; ++sample) {
+            const Standard_Real parameter = first + (last - first)
+                                                  * Standard_Real(sample) / Standard_Real(segments);
+            const gp_Pnt point = curve.Value(parameter);
+            points.append(point.X());
+            points.append(point.Y());
+            points.append(point.Z());
+        }
+        if (points.size() >= 6) {
+            importedEdges.append(edge);
+            edgePolylines.append(points);
+        }
+    }
+
     if (vertices.isEmpty()) {
         m_errorMessage = QStringLiteral("هندسه خوانده شد، اما مش قابل نمایش تولید نشد.");
         emit modelChanged();
@@ -305,7 +335,9 @@ bool StepImporter::importStep(const QUrl &sourceUrl)
 
     m_meshVertices = vertices;
     m_meshFaceIndices = triangleFaceIndices;
+    m_meshEdges = edgePolylines;
     m_faces = importedFaces;
+    m_edges = importedEdges;
     m_loaded = true;
     m_modelName = sourceUrl.fileName();
     if (m_modelName.isEmpty())
@@ -417,6 +449,40 @@ QVariantMap StepImporter::faceInfoForTriangle(int triangleIndex) const
     return result;
 }
 
+
+QVariantMap StepImporter::edgeInfoForIndex(int edgeIndex) const
+{
+    QVariantMap result;
+    if (edgeIndex < 0 || edgeIndex >= m_edges.size())
+        return result;
+
+    const TopoDS_Edge &edge = m_edges.at(edgeIndex);
+    GProp_GProps props;
+    BRepGProp::LinearProperties(edge, props);
+    const gp_Pnt center = props.CentreOfMass();
+    BRepAdaptor_Curve curve(edge);
+    QString type;
+    switch (curve.GetType()) {
+    case GeomAbs_Line: type = QStringLiteral("خط مستقیم"); break;
+    case GeomAbs_Circle: type = QStringLiteral("قوس دایره‌ای"); break;
+    case GeomAbs_Ellipse: type = QStringLiteral("بیضی"); break;
+    case GeomAbs_Hyperbola: type = QStringLiteral("هذلولی"); break;
+    case GeomAbs_Parabola: type = QStringLiteral("سهمی"); break;
+    case GeomAbs_BezierCurve: type = QStringLiteral("بزیر"); break;
+    case GeomAbs_BSplineCurve: type = QStringLiteral("B-Spline"); break;
+    case GeomAbs_OffsetCurve: type = QStringLiteral("منحنی آفست"); break;
+    default: type = QStringLiteral("منحنی آزاد"); break;
+    }
+
+    result.insert(QStringLiteral("edgeNumber"), edgeIndex + 1);
+    result.insert(QStringLiteral("curveType"), type);
+    result.insert(QStringLiteral("length"), props.Mass());
+    result.insert(QStringLiteral("centerX"), center.X());
+    result.insert(QStringLiteral("centerY"), center.Y());
+    result.insert(QStringLiteral("centerZ"), center.Z());
+    return result;
+}
+
 void StepImporter::clearModel()
 {
     m_loaded = false;
@@ -425,7 +491,9 @@ void StepImporter::clearModel()
     m_errorMessage.clear();
     m_meshVertices.clear();
     m_meshFaceIndices.clear();
+    m_meshEdges.clear();
     m_faces.clear();
+    m_edges.clear();
     m_savedFilePath.clear();
     emit modelChanged();
 }
