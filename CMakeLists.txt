@@ -72,6 +72,7 @@ if(ANDROID)
         "${OCCT_LIB_DIR}/libTKMesh.so"
         "${OCCT_LIB_DIR}/libTKTopAlgo.so"
         "${OCCT_LIB_DIR}/libTKBRep.so"
+        "${OCCT_LIB_DIR}/libTKXSBase.so"
     )
 
     set_property(TARGET sadi-cnc APPEND PROPERTY
