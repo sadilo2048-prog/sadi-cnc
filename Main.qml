@@ -106,6 +106,14 @@ ApplicationWindow {
         activeUpdatedAt = project.updatedAt
     }
 
+    // Fit the loaded model back into the viewport without changing its
+    // current viewing angle. Full reset remains available separately.
+    function fitModelToView() {
+        meshView.zoomFactor = 1.0
+        meshView.panX = 0.0
+        meshView.panY = 0.0
+    }
+
     function restoreProjectModel(project) {
         stepImporter.clearModel()
         meshView.clearMesh()
@@ -914,9 +922,11 @@ ApplicationWindow {
                     onTranslationChanged: {
                         if (!active)
                             return
-                        meshView.rotationY = startRotationY + translation.x * 0.65
+                        // Slightly lower sensitivity gives finer control on
+                        // phone screens while preserving the original drag anchor.
+                        meshView.rotationY = startRotationY + translation.x * 0.52
                         meshView.rotationX = Math.max(-82, Math.min(82,
-                            startRotationX + translation.y * 0.65))
+                            startRotationX + translation.y * 0.52))
                     }
                 }
 
@@ -1081,6 +1091,12 @@ ApplicationWindow {
                     onClicked: meshView.zoomFactor = Math.min(3.2, meshView.zoomFactor + 0.15)
                 }
                 Button {
+                    text: "Fit View"
+                    Layout.fillWidth: true
+                    implicitHeight: 42
+                    onClicked: fitModelToView()
+                }
+                Button {
                     text: "بازنشانی نما"
                     Layout.fillWidth: true
                     implicitHeight: 42
@@ -1119,7 +1135,7 @@ ApplicationWindow {
 
             Text {
                 Layout.fillWidth: true
-                text: "انتخاب وجه یا لبه: ضربه روی مدل  •  چرخش: کشیدن با یک انگشت  •  زوم: نزدیک/دور کردن دو انگشت"
+                text: "انتخاب وجه یا لبه: ضربه روی مدل  •  چرخش دقیق: کشیدن با یک انگشت  •  زوم و جابه‌جایی: حرکت دو انگشت"
                 color: window.muted
                 font.pixelSize: 10
                 horizontalAlignment: Text.AlignHCenter
