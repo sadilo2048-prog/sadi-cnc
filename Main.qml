@@ -106,6 +106,14 @@ ApplicationWindow {
         activeUpdatedAt = project.updatedAt
     }
 
+    // Fit the loaded model back into the viewport without changing its
+    // current viewing angle. Full reset remains available separately.
+    function fitModelToView() {
+        meshView.zoomFactor = 1.0
+        meshView.panX = 0.0
+        meshView.panY = 0.0
+    }
+
     function restoreProjectModel(project) {
         stepImporter.clearModel()
         meshView.clearMesh()
@@ -624,8 +632,23 @@ ApplicationWindow {
         title: "نمایشگر سه‌بعدی"
         standardButtons: Dialog.Close
 
-        contentItem: ColumnLayout {
-            spacing: 10
+        contentItem: Flickable {
+            id: viewerScroll
+            clip: true
+            contentWidth: width
+            contentHeight: viewerColumn.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            // Let model pointer handlers own gestures inside the 3D viewport;
+            // keep vertical scrolling available everywhere else in the dialog.
+            interactive: !modelTapHandler.pressed
+
+            ScrollBar.vertical: ScrollBar { }
+
+            ColumnLayout {
+                id: viewerColumn
+                width: viewerScroll.width
+                spacing: 8
 
             Text {
                 Layout.fillWidth: true
@@ -834,8 +857,8 @@ ApplicationWindow {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: false
-                Layout.preferredHeight: Math.max(220, Math.min(300, viewerDialog.height * 0.38))
-                Layout.minimumHeight: 220
+                Layout.preferredHeight: Math.max(190, Math.min(250, viewerDialog.height * 0.31))
+                Layout.minimumHeight: 190
                 radius: 14
                 color: "#0D1116"
                 border.color: window.line
@@ -847,55 +870,117 @@ ApplicationWindow {
                     anchors.margins: 1
                 }
 
-                MouseArea {
-                    anchors.fill: parent
+                // TapHandler keeps single-touch picking passive so a second
+                // finger can be promoted to a pinch gesture.
+                TapHandler {
+                    id: modelTapHandler
                     acceptedButtons: Qt.LeftButton
-                    property real previousX: 0
-                    property real previousY: 0
-                    property real pressX: 0
-                    property real pressY: 0
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
 
-                    onPressed: {
-                        previousX = mouse.x
-                        previousY = mouse.y
-                        pressX = mouse.x
-                        pressY = mouse.y
+                    onTapped: (eventPoint, button) => {
+                        const px = eventPoint.position.x - 1
+                        const py = eventPoint.position.y - 1
+                        if (window.edgeSelectionMode) {
+                            const edge = meshView.pickEdgeAt(px, py)
+                            selectedFaceInfo = ({})
+                            meshView.setSelectedTriangle(-1)
+                            if (edge >= 0) {
+                                selectedEdgeInfo = stepImporter.edgeInfoForIndex(edge)
+                                selectionHint = ""
+                            } else {
+                                selectedEdgeInfo = ({})
+                                meshView.setSelectedEdge(-1)
+                                selectionHint = "لبه‌ای در محدوده لمس پیدا نشد؛ روی خط مرزی طلایی مدل ضربه بزن یا بزرگ‌نمایی کن."
+                            }
+                        } else {
+                            meshView.setSelectedEdge(-1)
+                            selectedEdgeInfo = ({})
+                            const tri = meshView.pickTriangleAt(px, py)
+                            selectedFaceInfo = tri >= 0 ? stepImporter.faceInfoForTriangle(tri) : ({})
+                            selectionHint = ""
+                        }
+                    }
+                }
+
+                // One-finger drag rotates the model. The Flickable is temporarily
+                // disabled while a finger is down inside this viewport.
+                DragHandler {
+                    id: modelDragHandler
+                    target: null
+                    acceptedButtons: Qt.LeftButton
+                    grabPermissions: PointerHandler.CanTakeOverFromAnything
+                                      | PointerHandler.ApprovesTakeOverByAnything
+                    property real startRotationX: 0
+                    property real startRotationY: 0
+
+                    onActiveChanged: {
+                        if (active) {
+                            startRotationX = meshView.rotationX
+                            startRotationY = meshView.rotationY
+                        }
+                    }
+                    onTranslationChanged: {
+                        if (!active)
+                            return
+                        // Slightly lower sensitivity gives finer control on
+                        // phone screens while preserving the original drag anchor.
+                        meshView.rotationY = startRotationY + translation.x * 0.52
+                        meshView.rotationX = Math.max(-82, Math.min(82,
+                            startRotationX + translation.y * 0.52))
+                    }
+                }
+
+                // Two-finger pinch owns both touch points and cannot be stolen
+                // by the dialog's vertical Flickable.
+                PinchHandler {
+                    id: modelPinchHandler
+                    target: null
+                    minimumPointCount: 2
+                    maximumPointCount: 2
+                    grabPermissions: PointerHandler.CanTakeOverFromAnything
+                                      | PointerHandler.ApprovesTakeOverByAnything
+                    property real baseZoom: 1.0
+                    property real basePanX: 0.0
+                    property real basePanY: 0.0
+                    property real baseCentroidX: 0.0
+                    property real baseCentroidY: 0.0
+
+                    function updatePinchTransform() {
+                        if (!active)
+                            return
+
+                        const nextZoom = Math.max(0.45, Math.min(3.2, baseZoom * scale))
+                        const ratio = nextZoom / baseZoom
+                        const currentCentroidX = centroid.position.x - 1
+                        const currentCentroidY = centroid.position.y - 1
+
+                        // pan values are offsets from the viewport center, not
+                        // absolute screen coordinates. Keep the initial pinch
+                        // point anchored while also following centroid movement.
+                        const viewportCenterX = meshView.width * 0.5
+                        const viewportCenterY = meshView.height * 0.49
+                        const anchoredPanX = basePanX
+                            + (baseCentroidX - viewportCenterX - basePanX) * (1.0 - ratio)
+                        const anchoredPanY = basePanY
+                            + (baseCentroidY - viewportCenterY - basePanY) * (1.0 - ratio)
+
+                        meshView.zoomFactor = nextZoom
+                        meshView.panX = anchoredPanX + currentCentroidX - baseCentroidX
+                        meshView.panY = anchoredPanY + currentCentroidY - baseCentroidY
                     }
 
-                    onReleased: {
-                        if (Math.abs(mouse.x - pressX) < 4 && Math.abs(mouse.y - pressY) < 4) {
-                            if (window.edgeSelectionMode) {
-                                const edge = meshView.pickEdgeAt(mouse.x, mouse.y)
-                                selectedFaceInfo = ({})
-                                meshView.setSelectedTriangle(-1)
-                                if (edge >= 0) {
-                                    selectedEdgeInfo = stepImporter.edgeInfoForIndex(edge)
-                                    selectionHint = ""
-                                } else {
-                                    selectedEdgeInfo = ({})
-                                    meshView.setSelectedEdge(-1)
-                                    selectionHint = "لبه‌ای در محدوده لمس پیدا نشد؛ روی خط مرزی طلایی مدل ضربه بزن یا بزرگ‌نمایی کن."
-                                }
-                            } else {
-                                meshView.setSelectedEdge(-1)
-                                selectedEdgeInfo = ({})
-                                const tri = meshView.pickTriangleAt(mouse.x, mouse.y)
-                                selectedFaceInfo = tri >= 0 ? stepImporter.faceInfoForTriangle(tri) : ({})
-                                selectionHint = ""
-                            }
+                    onActiveChanged: {
+                        if (active) {
+                            baseZoom = meshView.zoomFactor
+                            basePanX = meshView.panX
+                            basePanY = meshView.panY
+                            baseCentroidX = centroid.position.x - 1
+                            baseCentroidY = centroid.position.y - 1
                         }
                     }
 
-                    onPositionChanged: {
-                        if (!pressed)
-                            return
-                        const dx = mouse.x - previousX
-                        const dy = mouse.y - previousY
-                        meshView.rotationY += dx * 0.65
-                        meshView.rotationX = Math.max(-82, Math.min(82, meshView.rotationX + dy * 0.65))
-                        previousX = mouse.x
-                        previousY = mouse.y
-                    }
+                    onScaleChanged: updatePinchTransform()
+                    onCentroidChanged: updatePinchTransform()
                 }
             }
 
@@ -1006,6 +1091,12 @@ ApplicationWindow {
                     onClicked: meshView.zoomFactor = Math.min(3.2, meshView.zoomFactor + 0.15)
                 }
                 Button {
+                    text: "Fit View"
+                    Layout.fillWidth: true
+                    implicitHeight: 42
+                    onClicked: fitModelToView()
+                }
+                Button {
                     text: "بازنشانی نما"
                     Layout.fillWidth: true
                     implicitHeight: 42
@@ -1044,11 +1135,12 @@ ApplicationWindow {
 
             Text {
                 Layout.fillWidth: true
-                text: "انتخاب وجه یا لبه: ضربه روی مدل  •  چرخش: کشیدن  •  بزرگ‌نمایی و جابه‌جایی: دکمه‌ها"
+                text: "انتخاب وجه یا لبه: ضربه روی مدل  •  چرخش دقیق: کشیدن با یک انگشت  •  زوم و جابه‌جایی: حرکت دو انگشت"
                 color: window.muted
                 font.pixelSize: 10
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
+            }
             }
         }
 
