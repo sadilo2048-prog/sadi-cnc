@@ -207,7 +207,7 @@ bool StepImporter::importStep(const QUrl &sourceUrl)
             continue;
 
         triangleCount += triangulation->NbTriangles();
-        if (triangleCount > 2000000) {
+        if (triangleCount > 250000) {
             m_errorMessage = QStringLiteral("تعداد سطوح مش‌بندی‌شده بیش از حد مجاز این نسخه است.");
             emit modelChanged();
             return false;
