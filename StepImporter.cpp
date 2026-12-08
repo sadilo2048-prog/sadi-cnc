@@ -22,6 +22,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
+#include <QSaveFile>
 #include <QTemporaryFile>
 #include <QUrl>
 
@@ -129,6 +130,53 @@ bool copySelectedDocument(const QUrl &url, QTemporaryFile *temporaryFile, QStrin
 
     return temporaryFile->flush();
 }
+
+bool copyToPersistentFile(const QUrl &url, const QString &targetPath, QString *error)
+{
+    const QString sourcePath = url.isLocalFile()
+                                   ? url.toLocalFile()
+                                   : url.toString(QUrl::FullyEncoded);
+    if (sourcePath.isEmpty()) {
+        *error = QStringLiteral("مسیر فایل انتخاب‌شده معتبر نیست.");
+        return false;
+    }
+
+    QFile source(sourcePath);
+    if (!source.open(QIODevice::ReadOnly)) {
+        *error = QStringLiteral("فایل انتخاب‌شده قابل خواندن نیست: %1").arg(source.errorString());
+        return false;
+    }
+
+    if (!QDir().mkpath(QFileInfo(targetPath).absolutePath())) {
+        *error = QStringLiteral("ساخت پوشه اختصاصی پروژه ناموفق بود.");
+        return false;
+    }
+
+    QSaveFile target(targetPath);
+    if (!target.open(QIODevice::WriteOnly)) {
+        *error = QStringLiteral("ساخت فایل ذخیره‌شده پروژه ناموفق بود: %1").arg(target.errorString());
+        return false;
+    }
+
+    while (!source.atEnd()) {
+        const QByteArray chunk = source.read(1024 * 1024);
+        if (chunk.isEmpty() && source.error() != QFileDevice::NoError) {
+            *error = QStringLiteral("خواندن فایل STEP ناموفق بود.");
+            return false;
+        }
+        if (target.write(chunk) != chunk.size()) {
+            *error = QStringLiteral("نوشتن فایل STEP در پروژه ناموفق بود.");
+            return false;
+        }
+    }
+
+    if (!target.commit()) {
+        *error = QStringLiteral("ثبت نهایی فایل STEP در پروژه ناموفق بود: %1").arg(target.errorString());
+        return false;
+    }
+    return true;
+}
+
 }
 
 StepImporter::StepImporter(QObject *parent)
@@ -256,6 +304,58 @@ bool StepImporter::importStep(const QUrl &sourceUrl)
                        .arg(yMax - yMin, 0, 'f', 2)
                        .arg(zMax - zMin, 0, 'f', 2);
     m_errorMessage.clear();
+    emit modelChanged();
+    return true;
+}
+bool StepImporter::importStepPath(const QString &localPath)
+{
+    if (localPath.trimmed().isEmpty()) {
+        m_errorMessage = QStringLiteral("مسیر فایل ذخیره‌شده پروژه خالی است.");
+        emit modelChanged();
+        return false;
+    }
+    return importStep(QUrl::fromLocalFile(localPath));
+}
+
+bool StepImporter::importStepForProject(const QUrl &sourceUrl, const QString &projectId)
+{
+    m_errorMessage.clear();
+    if (projectId.trimmed().isEmpty() || sourceUrl.isEmpty()) {
+        m_errorMessage = QStringLiteral("ابتدا یک پروژه باز کن و سپس فایل STEP را انتخاب کن.");
+        emit modelChanged();
+        return false;
+    }
+
+    const QString extension = QFileInfo(sourceUrl.fileName()).suffix().toLower();
+    if (extension != QStringLiteral("step") && extension != QStringLiteral("stp")) {
+        m_errorMessage = QStringLiteral("فقط فایل‌های STEP و STP قابل ذخیره هستند.");
+        emit modelChanged();
+        return false;
+    }
+
+    const QString projectDirectory =
+        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+        + QStringLiteral("/projects/") + projectId;
+    const QString savedName = QStringLiteral("model-")
+                              + QUuid::createUuid().toString(QUuid::WithoutBraces)
+                              + QLatin1Char('.') + extension;
+    const QString targetPath = projectDirectory + QLatin1Char('/') + savedName;
+    const QString originalName = sourceUrl.fileName().isEmpty()
+                                     ? QStringLiteral("STEP model")
+                                     : sourceUrl.fileName();
+
+    if (!copyToPersistentFile(sourceUrl, targetPath, &m_errorMessage)) {
+        emit modelChanged();
+        return false;
+    }
+
+    if (!importStep(QUrl::fromLocalFile(targetPath))) {
+        QFile::remove(targetPath);
+        return false;
+    }
+
+    m_savedFilePath = targetPath;
+    m_modelName = originalName;
     emit modelChanged();
     return true;
 }
