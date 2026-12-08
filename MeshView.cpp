@@ -141,6 +141,7 @@ void MeshView::setMesh(const QVariantList &flatVertices)
         return;
 
     m_meshVertices = std::move(vertices);
+    m_selectedTriangle = -1;
     resetView();
     emit modelChanged();
 }
@@ -150,10 +151,51 @@ void MeshView::clearMesh()
     if (m_meshVertices.isEmpty())
         return;
     m_meshVertices.clear();
+    m_selectedTriangle = -1;
     update();
     emit modelChanged();
 }
 
+void MeshView::setSelectedTriangle(int index)
+{
+    const int count = m_meshVertices.size() / 3;
+    const int value = (index >= 0 && index < count) ? index : -1;
+    if (m_selectedTriangle == value) return;
+    m_selectedTriangle = value;
+    update();
+    emit selectionChanged();
+}
+int MeshView::pickTriangleAt(qreal x, qreal y)
+{
+    if (m_meshVertices.isEmpty() || width() < 2 || height() < 2) return -1;
+    QVector3D lo=m_meshVertices.first(), hi=lo;
+    for (const auto &p:m_meshVertices) {
+        lo.setX(std::min(lo.x(),p.x())); lo.setY(std::min(lo.y(),p.y())); lo.setZ(std::min(lo.z(),p.z()));
+        hi.setX(std::max(hi.x(),p.x())); hi.setY(std::max(hi.y(),p.y())); hi.setZ(std::max(hi.z(),p.z()));
+    }
+    const QVector3D mid=(lo+hi)*0.5f, ext=hi-lo;
+    const qreal largest=std::max<qreal>(0.001,std::max({qreal(ext.x()),qreal(ext.y()),qreal(ext.z())}));
+    const qreal fit=2.5/largest, scale=std::min(width(),height())*0.92*m_zoomFactor;
+    const QPointF center(width()*0.5+m_panX,height()*0.49+m_panY);
+    auto project=[&](const QVector3D &p,qreal *depth) {
+        const QVector3D n=(p-mid)*float(fit);
+        const Vec3 r=rotatePoint({n.x(),n.y(),n.z()},m_rotationX,m_rotationY);
+        *depth=std::max<qreal>(1.0,5.2-r.z);
+        return QPointF(center.x()+r.x*scale/ *depth,center.y()-r.y*scale/ *depth);
+    };
+    auto edge=[](const QPointF&a,const QPointF&b,const QPointF&p){return (p.x()-a.x())*(b.y()-a.y())-(p.y()-a.y())*(b.x()-a.x());};
+    const QPointF p(x,y); qreal nearest=std::numeric_limits<qreal>::max(); int found=-1;
+    for(qsizetype i=0;i+2<m_meshVertices.size();i+=3) {
+        qreal da,db,dc; const auto a=project(m_meshVertices[i],&da), b=project(m_meshVertices[i+1],&db), d=project(m_meshVertices[i+2],&dc);
+        const qreal area=edge(a,b,d); if(qAbs(area)<0.0001) continue;
+        const qreal wa=edge(b,d,p)/area, wb=edge(d,a,p)/area, wc=edge(a,b,p)/area;
+        if(wa>=-0.002 && wb>=-0.002 && wc>=-0.002) {
+            const qreal z=wa*da+wb*db+wc*dc;
+            if(z<nearest){nearest=z;found=int(i/3);}
+        }
+    }
+    setSelectedTriangle(found); return found;
+}
 void MeshView::paint(QPainter *painter)
 {
     const qreal w = width();
@@ -240,8 +282,9 @@ void MeshView::paint(QPainter *painter)
             QPolygonF polygon;
             for (const Vec3 &point : face.points)
                 polygon << project(point);
-            painter->setBrush(face.color);
-            painter->setPen(QPen(QColor("#B9945D"), 0.55));
+            const int tri = int(&face - faces.constData());
+            painter->setBrush(tri == m_selectedTriangle ? QColor("#E8B94F") : face.color);
+            painter->setPen(QPen(tri == m_selectedTriangle ? QColor("#FFF1C7") : QColor("#B9945D"), tri == m_selectedTriangle ? 2.0 : 0.55));
             painter->drawPolygon(polygon);
         }
     } else {
