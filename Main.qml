@@ -695,6 +695,48 @@ ApplicationWindow {
                 horizontalAlignment: Text.AlignHCenter
             }
 
+            ComboBox {
+                id: edgeNumberPicker
+                visible: window.edgeSelectionMode && stepImporter.loaded
+                Layout.fillWidth: true
+                Layout.preferredHeight: 46
+                editable: true
+                inputMethodHints: Qt.ImhDigitsOnly
+                validator: IntValidator {
+                    bottom: 1
+                    top: Math.max(1, meshView.edgeCount)
+                }
+                model: meshView.edgeCount
+                currentIndex: meshView.selectedEdge
+                displayText: currentIndex >= 0 ? "لبه شماره " + (currentIndex + 1) : "شماره لبه را وارد کن یا از فهرست انتخاب کن"
+                delegate: ItemDelegate {
+                    required property int index
+                    width: edgeNumberPicker.width
+                    text: "لبه شماره " + (index + 1)
+                    highlighted: edgeNumberPicker.highlightedIndex === index
+                }
+                onActivated: function(index) {
+                    meshView.setSelectedEdge(index)
+                    meshView.setSelectedTriangle(-1)
+                    selectedFaceInfo = ({})
+                    selectedEdgeInfo = stepImporter.edgeInfoForIndex(index)
+                    selectionHint = ""
+                }
+                onAccepted: {
+                    const number = Number(editText)
+                    if (Number.isInteger(number) && number >= 1 && number <= meshView.edgeCount) {
+                        const index = number - 1
+                        meshView.setSelectedEdge(index)
+                        meshView.setSelectedTriangle(-1)
+                        selectedFaceInfo = ({})
+                        selectedEdgeInfo = stepImporter.edgeInfoForIndex(index)
+                        selectionHint = ""
+                    } else {
+                        selectionHint = "شماره لبه باید بین ۱ تا " + meshView.edgeCount + " باشد."
+                    }
+                }
+            }
+
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -759,29 +801,6 @@ ApplicationWindow {
                         previousX = mouse.x
                         previousY = mouse.y
                     }
-                }
-            }
-
-            ComboBox {
-                id: edgeNumberPicker
-                visible: window.edgeSelectionMode && stepImporter.loaded
-                Layout.fillWidth: true
-                implicitHeight: 44
-                model: meshView.edgeCount
-                currentIndex: meshView.selectedEdge
-                displayText: currentIndex >= 0 ? "لبه شماره " + (currentIndex + 1) : "انتخاب لبه بر اساس شماره"
-                delegate: ItemDelegate {
-                    required property int index
-                    width: edgeNumberPicker.width
-                    text: "لبه شماره " + (index + 1)
-                    highlighted: edgeNumberPicker.highlightedIndex === index
-                }
-                onActivated: function(index) {
-                    meshView.setSelectedEdge(index)
-                    meshView.setSelectedTriangle(-1)
-                    selectedFaceInfo = ({})
-                    selectedEdgeInfo = stepImporter.edgeInfoForIndex(index)
-                    selectionHint = ""
                 }
             }
 
