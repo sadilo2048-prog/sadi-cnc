@@ -48,7 +48,8 @@ public:
     Q_INVOKABLE int pickTriangleAt(qreal x, qreal y);
     Q_INVOKABLE void setSelectedTriangle(int index);
     Q_INVOKABLE int pickEdgeAt(qreal x, qreal y);
-    Q_INVOKABLE void setSelectedEdge(int index);\n    void setShowEdgeNumbers(bool value);
+    Q_INVOKABLE void setSelectedEdge(int index);
+    void setShowEdgeNumbers(bool value);
 
     void paint(QPainter *painter) override;
 
@@ -66,5 +67,6 @@ private:
     QVector<QVector3D> m_meshVertices;
     QVector<QVector<QVector3D>> m_edges;
     int m_selectedTriangle = -1;
-    int m_selectedEdge = -1;\n    bool m_showEdgeNumbers = false;
+    int m_selectedEdge = -1;
+    bool m_showEdgeNumbers = false;
 };
