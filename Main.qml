@@ -640,6 +640,7 @@ ApplicationWindow {
                             if (edge >= 0) {
                                 selectedEdgeInfo = stepImporter.edgeInfoForIndex(edge)
                                 selectedFaceInfo = ({})
+                                meshView.setSelectedTriangle(-1)
                             } else {
                                 selectedEdgeInfo = ({})
                                 const tri = meshView.pickTriangleAt(mouse.x, mouse.y)
@@ -666,7 +667,7 @@ ApplicationWindow {
                 Layout.preferredHeight: selectedEdgeInfo.edgeNumber || selectedFaceInfo.faceNumber ? 108 : 50
                 radius: 12
                 color: "#171D24"
-                border.color: selectedFaceInfo.faceNumber ? window.gold : window.line
+                border.color: selectedEdgeInfo.edgeNumber || selectedFaceInfo.faceNumber ? window.gold : window.line
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 10
