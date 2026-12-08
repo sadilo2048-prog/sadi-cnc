@@ -211,50 +211,142 @@ int MeshView::pickEdgeAt(qreal x, qreal y)
         return -1;
     }
 
+    // Rebuild the same model normalization and camera transform used by paint().
     QVector3D lo = m_meshVertices.first(), hi = lo;
     for (const QVector3D &point : m_meshVertices) {
-        lo.setX(std::min(lo.x(), point.x())); lo.setY(std::min(lo.y(), point.y())); lo.setZ(std::min(lo.z(), point.z()));
-        hi.setX(std::max(hi.x(), point.x())); hi.setY(std::max(hi.y(), point.y())); hi.setZ(std::max(hi.z(), point.z()));
+        lo.setX(std::min(lo.x(), point.x()));
+        lo.setY(std::min(lo.y(), point.y()));
+        lo.setZ(std::min(lo.z(), point.z()));
+        hi.setX(std::max(hi.x(), point.x()));
+        hi.setY(std::max(hi.y(), point.y()));
+        hi.setZ(std::max(hi.z(), point.z()));
     }
+
     const QVector3D midpoint = (lo + hi) * 0.5f;
     const QVector3D extent = hi - lo;
-    const qreal largest = std::max<qreal>(0.001, std::max({qreal(extent.x()), qreal(extent.y()), qreal(extent.z())}));
+    const qreal largest = std::max<qreal>(
+        0.001, std::max({qreal(extent.x()), qreal(extent.y()), qreal(extent.z())}));
     const qreal fitScale = 2.5 / largest;
-    const qreal scale = std::min(width(), height()) * 0.92 * m_zoomFactor;
-    const QPointF center(width() * 0.5 + m_panX, height() * 0.49 + m_panY);
-    auto project = [&](const QVector3D &point) {
+    const qreal screenScale = std::min(width(), height()) * 0.92 * m_zoomFactor;
+    const QPointF screenCenter(width() * 0.5 + m_panX, height() * 0.49 + m_panY);
+
+    auto toCamera = [&](const QVector3D &point) {
         const QVector3D normalizedPoint = (point - midpoint) * float(fitScale);
-        const Vec3 rotated = rotatePoint({normalizedPoint.x(), normalizedPoint.y(), normalizedPoint.z()},
-                                         m_rotationX, m_rotationY);
-        const qreal depth = std::max<qreal>(1.0, 5.2 - rotated.z);
-        return QPointF(center.x() + rotated.x * scale / depth,
-                       center.y() - rotated.y * scale / depth);
+        return rotatePoint({normalizedPoint.x(), normalizedPoint.y(), normalizedPoint.z()},
+                           m_rotationX, m_rotationY);
     };
 
-    const QPointF target(x, y);
-    qreal bestDistanceSquared = 48.0 * 48.0;
+    // Invert the perspective camera into a 3D ray through the touched pixel.
+    const Vec3 rayOrigin{0.0, 0.0, 5.2};
+    const Vec3 rayDirection = normalized({
+        (x - screenCenter.x()) / screenScale,
+        -(y - screenCenter.y()) / screenScale,
+        -1.0
+    });
+
+    auto rayTriangleHit = [&](const Vec3 &a, const Vec3 &b, const Vec3 &c, qreal *hitT) {
+        const Vec3 ab = subtract(b, a);
+        const Vec3 ac = subtract(c, a);
+        const Vec3 p = cross(rayDirection, ac);
+        const qreal determinant = dot(ab, p);
+        if (qAbs(determinant) < 1e-9)
+            return false;
+
+        const qreal inverseDeterminant = 1.0 / determinant;
+        const Vec3 fromA = subtract(rayOrigin, a);
+        const qreal u = dot(fromA, p) * inverseDeterminant;
+        if (u < 0.0 || u > 1.0)
+            return false;
+
+        const Vec3 q = cross(fromA, ab);
+        const qreal v = dot(rayDirection, q) * inverseDeterminant;
+        if (v < 0.0 || u + v > 1.0)
+            return false;
+
+        const qreal t = dot(ac, q) * inverseDeterminant;
+        if (t <= 0.0)
+            return false;
+        *hitT = t;
+        return true;
+    };
+
+    // Find the first actual surface hit. This prevents a hidden back-side edge
+    // from winning merely because its 2D projection is close to the finger.
+    qreal firstSurfaceHit = std::numeric_limits<qreal>::max();
+    for (qsizetype i = 0; i + 2 < m_meshVertices.size(); i += 3) {
+        const Vec3 a = toCamera(m_meshVertices.at(i));
+        const Vec3 b = toCamera(m_meshVertices.at(i + 1));
+        const Vec3 c = toCamera(m_meshVertices.at(i + 2));
+        qreal hitT = 0.0;
+        if (rayTriangleHit(a, b, c, &hitT))
+            firstSurfaceHit = std::min(firstSurfaceHit, hitT);
+    }
+
+    const qreal touchRadiusPixels = 36.0;
+    qreal bestScore = std::numeric_limits<qreal>::max();
     int selected = -1;
+
     for (int edgeIndex = 0; edgeIndex < m_edges.size(); ++edgeIndex) {
         const auto &points = m_edges.at(edgeIndex);
         for (qsizetype i = 0; i + 1 < points.size(); ++i) {
-            const QPointF a = project(points.at(i));
-            const QPointF b = project(points.at(i + 1));
-            const QPointF ab = b - a;
-            const qreal lengthSquared = ab.x() * ab.x() + ab.y() * ab.y();
-            if (lengthSquared < 0.0001)
+            const Vec3 a = toCamera(points.at(i));
+            const Vec3 b = toCamera(points.at(i + 1));
+            const Vec3 segment = subtract(b, a);
+            const Vec3 fromOrigin = subtract(rayOrigin, a);
+            const qreal segmentLengthSquared = dot(segment, segment);
+            if (segmentLengthSquared < 1e-12)
                 continue;
-            const QPointF ap = target - a;
-            const qreal t = qBound<qreal>(0.0, (ap.x() * ab.x() + ap.y() * ab.y()) / lengthSquared, 1.0);
-            const QPointF nearest = a + ab * t;
-            const qreal dx = target.x() - nearest.x();
-            const qreal dy = target.y() - nearest.y();
-            const qreal distanceSquared = dx * dx + dy * dy;
-            if (distanceSquared < bestDistanceSquared) {
-                bestDistanceSquared = distanceSquared;
+
+            const qreal raySegmentDot = dot(rayDirection, segment);
+            const qreal rayOriginDot = dot(rayDirection, fromOrigin);
+            const qreal segmentOriginDot = dot(segment, fromOrigin);
+            const qreal denominator = segmentLengthSquared - raySegmentDot * raySegmentDot;
+
+            qreal segmentT = 0.0;
+            if (qAbs(denominator) > 1e-12) {
+                segmentT = (segmentOriginDot - raySegmentDot * rayOriginDot) / denominator;
+            } else {
+                segmentT = segmentOriginDot / segmentLengthSquared;
+            }
+            segmentT = qBound<qreal>(0.0, segmentT, 1.0);
+
+            const Vec3 closestOnSegment{
+                a.x + segment.x * segmentT,
+                a.y + segment.y * segmentT,
+                a.z + segment.z * segmentT
+            };
+            const qreal rayT = std::max<qreal>(
+                0.0, dot(rayDirection, subtract(closestOnSegment, rayOrigin)));
+            const Vec3 closestOnRay{
+                rayOrigin.x + rayDirection.x * rayT,
+                rayOrigin.y + rayDirection.y * rayT,
+                rayOrigin.z + rayDirection.z * rayT
+            };
+            const Vec3 separation = subtract(closestOnSegment, closestOnRay);
+            const qreal distanceSquared = dot(separation, separation);
+
+            const qreal cameraDepth = std::max<qreal>(1.0, 5.2 - closestOnSegment.z);
+            const qreal touchRadiusWorld = touchRadiusPixels * cameraDepth / screenScale;
+            if (distanceSquared > touchRadiusWorld * touchRadiusWorld)
+                continue;
+
+            qreal depthPenalty = 0.0;
+            if (firstSurfaceHit < std::numeric_limits<qreal>::max()) {
+                const qreal depthDifference = qAbs(rayT - firstSurfaceHit);
+                const qreal visibleDepthTolerance = std::max<qreal>(0.035, touchRadiusWorld * 1.5);
+                if (depthDifference > visibleDepthTolerance)
+                    continue;
+                depthPenalty = depthDifference * depthDifference;
+            }
+
+            const qreal score = distanceSquared + depthPenalty;
+            if (score < bestScore) {
+                bestScore = score;
                 selected = edgeIndex;
             }
         }
     }
+
     setSelectedEdge(selected);
     return selected;
 }
