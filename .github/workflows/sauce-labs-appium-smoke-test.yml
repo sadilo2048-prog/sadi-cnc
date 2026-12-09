@@ -76,7 +76,7 @@ jobs:
           caps = {
               "platformName": "Android",
               "appium:automationName": "UiAutomator2",
-              "appium:deviceName": "Xiaomi_13T_real",
+              "appium:deviceName": "Xiaomi 13T",
               "appium:platformVersion": "14",
               "appium:app": "storage:filename=sadi-cnc-android.apk",
               "appium:newCommandTimeout": 120,
