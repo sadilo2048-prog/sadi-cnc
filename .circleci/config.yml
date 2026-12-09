@@ -1,0 +1,47 @@
+version: 2.1
+
+jobs:
+  circleci-preflight:
+    docker:
+      - image: cimg/android:2026.11-ndk
+    resource_class: small
+    steps:
+      - checkout
+      - run:
+          name: Inspect Android build environment
+          command: |
+            set -eu
+            echo "=== Java ==="
+            java -version
+            echo "=== CMake ==="
+            cmake --version
+            echo "=== Android SDK ==="
+            echo "ANDROID_HOME=${ANDROID_HOME:-not-set}"
+            echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-not-set}"
+            command -v sdkmanager
+            sdkmanager --version
+            echo "=== Android NDK installations ==="
+            if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/ndk" ]; then
+              ls -1 "$ANDROID_HOME/ndk"
+            elif [ -n "${ANDROID_SDK_ROOT:-}" ] && [ -d "$ANDROID_SDK_ROOT/ndk" ]; then
+              ls -1 "$ANDROID_SDK_ROOT/ndk"
+            else
+              echo "NDK directory not found in the default SDK locations."
+            fi
+            echo "=== Python ==="
+            python3 --version
+            echo "CIRCLECI_PREFLIGHT=PASSED"
+      - run:
+          name: Confirm repository checkout
+          command: |
+            set -eu
+            git rev-parse --short HEAD
+            git status --short
+
+workflows:
+  circleci-bootstrap:
+    jobs:
+      - circleci-preflight:
+          filters:
+            branches:
+              only: /^ci\/circleci-bootstrap$/
