@@ -665,11 +665,11 @@ void StepImporter::setImmersiveMode(bool enabled) const
         QJniObject androidWindow = activity.callObjectMethod(
             "getWindow", "()Landroid/view/Window;");
         if (!androidWindow.isValid())
-            return QVariant();
+            return;
         QJniObject decorView = androidWindow.callObjectMethod(
             "getDecorView", "()Landroid/view/View;");
         if (!decorView.isValid())
-            return QVariant();
+            return;
 
         // LAYOUT_STABLE | LAYOUT_HIDE_NAVIGATION | LAYOUT_FULLSCREEN |
         // HIDE_NAVIGATION | FULLSCREEN | IMMERSIVE_STICKY
@@ -677,7 +677,7 @@ void StepImporter::setImmersiveMode(bool enabled) const
                                     | 0x00000002 | 0x00000004 | 0x00001000;
         decorView.callMethod<void>("setSystemUiVisibility", "(I)V",
                                    enabled ? immersiveFlags : 0);
-        return QVariant();
+        return;
     }
 #else
     Q_UNUSED(enabled);
