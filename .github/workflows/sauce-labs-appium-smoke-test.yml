@@ -53,50 +53,6 @@ jobs:
           echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
           echo "APK artifact located successfully."
 
-      - name: Upload Sadi CNC APK to Sauce Labs EU storage
-        id: upload
-        shell: bash
-        env:
-          SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
-          SAUCE_ACCESS_KEY: ${{ secrets.SAUCE_ACCESS_KEY }}
-        run: |
-          set -euo pipefail
-          set +x
-          response="$RUNNER_TEMP/sauce-upload.json"
-          code="$(curl --silent --show-error --location \
-            --user "$SAUCE_USERNAME:$SAUCE_ACCESS_KEY" \
-            --output "$response" --write-out "%{http_code}" \
-            --request POST "https://api.eu-central-1.saucelabs.com/v1/storage/upload" \
-            --form "payload=@$APK_PATH" \
-            --form "name=sadi-cnc-android.apk" \
-            --form "description=Sadi CNC automated Appium smoke test")"
-          echo "Sauce storage upload HTTP status: $code"
-          if [[ "$code" != "200" && "$code" != "201" ]]; then
-            echo "::error::APK upload to Sauce Labs failed."
-            python3 - "$response" <<'PY'
-          import json, sys
-          try:
-              d=json.load(open(sys.argv[1]))
-              if isinstance(d,dict):
-                  for k in ("message","error","detail"): 
-                      if k in d: print(f"{k}: {d[k]}")
-          except Exception:
-              pass
-          PY
-            exit 1
-          fi
-          APP_ID="$(python3 - "$response" <<'PY'
-          import json,sys
-          d=json.load(open(sys.argv[1]))
-          item=d.get("item",d)
-          value=item.get("id") or item.get("file_id")
-          if not value: raise SystemExit("Upload response did not contain an app file ID.")
-          print(value)
-          PY
-          )"
-          echo "app_id=$APP_ID" >> "$GITHUB_OUTPUT"
-          echo "Sadi CNC APK uploaded to Sauce Labs App Storage."
-
       - name: Install Appium client
         run: python3 -m pip install --disable-pip-version-check "Appium-Python-Client>=4,<6"
 
@@ -105,7 +61,6 @@ jobs:
         env:
           SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
           SAUCE_ACCESS_KEY: ${{ secrets.SAUCE_ACCESS_KEY }}
-          SAUCE_APP_ID: ${{ steps.upload.outputs.app_id }}
         run: |
           set -euo pipefail
           set +x
@@ -116,7 +71,6 @@ jobs:
 
           username = os.environ["SAUCE_USERNAME"]
           access_key = os.environ["SAUCE_ACCESS_KEY"]
-          app_id = os.environ["SAUCE_APP_ID"]
           server = f"https://{username}:{access_key}@ondemand.eu-central-1.saucelabs.com/wd/hub"
 
           caps = {
@@ -124,7 +78,7 @@ jobs:
               "appium:automationName": "UiAutomator2",
               "appium:deviceName": "Xiaomi_13T_real",
               "appium:platformVersion": "14",
-              "appium:app": f"storage:{app_id}",
+              "appium:app": "storage:filename=sadi-cnc-android.apk",
               "appium:newCommandTimeout": 120,
               "sauce:options": {
                   "name": "Sadi CNC - Android launch smoke test",
