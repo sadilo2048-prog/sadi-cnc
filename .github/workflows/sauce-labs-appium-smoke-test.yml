@@ -76,7 +76,8 @@ jobs:
           caps = {
               "platformName": "Android",
               "appium:automationName": "UiAutomator2",
-              "appium:deviceName": "^Xiaomi.*",
+              "appium:deviceName": "Google Pixel 9a ps16k Emulator",
+              "appium:platformVersion": "16",
               "appium:app": "storage:filename=sadi-cnc-android.apk",
               "appium:newCommandTimeout": 120,
               "sauce:options": {
