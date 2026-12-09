@@ -821,7 +821,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     implicitHeight: 48
                     text: "پاک‌کردن اندازه"
-                    enabled: window.measurementMode || window.measurementResult.length > 0
+                    enabled: window.measurementMode || window.circleMeasurementMode || window.measurementResult.length > 0
                     onClicked: window.resetMeasurement()
                 }
             }
