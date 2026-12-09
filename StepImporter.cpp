@@ -44,7 +44,6 @@
 
 #ifdef Q_OS_ANDROID
 #include <QJniObject>
-#include <QNativeInterface>
 #endif
 
 namespace {
@@ -658,8 +657,9 @@ QVariantMap StepImporter::circleInfoForEntity(const QString &type, int index) co
 void StepImporter::setImmersiveMode(bool enabled) const
 {
 #ifdef Q_OS_ANDROID
-    QNativeInterface::QAndroidApplication::runOnAndroidMainThread([enabled]() {
-        QJniObject activity = QNativeInterface::QAndroidApplication::context();
+    {
+        QJniObject activity = QJniObject::callStaticObjectMethod(
+            "org/qtproject/qt/android/QtNative", "activity", "()Landroid/app/Activity;");
         if (!activity.isValid())
             return QVariant();
         QJniObject androidWindow = activity.callObjectMethod(
@@ -678,7 +678,7 @@ void StepImporter::setImmersiveMode(bool enabled) const
         decorView.callMethod<void>("setSystemUiVisibility", "(I)V",
                                    enabled ? immersiveFlags : 0);
         return QVariant();
-    }).waitForFinished();
+    }
 #else
     Q_UNUSED(enabled);
 #endif
