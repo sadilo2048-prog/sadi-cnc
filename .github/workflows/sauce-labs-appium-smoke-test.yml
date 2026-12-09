@@ -79,8 +79,8 @@ jobs:
           caps = {
               "platformName": "Android",
               "appium:automationName": "UiAutomator2",
-              "appium:deviceName": "Google Pixel 9 Emulator",
-              "appium:platformVersion": "16.0",
+              "appium:deviceName": "Google Pixel 9a ps16k Emulator",
+              "appium:platformVersion": "17.0",
               "appium:app": "storage:filename=sadi-cnc-android.apk",
               "appium:newCommandTimeout": 120,
               "sauce:options": {
@@ -101,10 +101,21 @@ jobs:
               evidence = Path("touch-test-artifacts")
               evidence.mkdir(exist_ok=True)
 
+              # If Android displays the 16 KB compatibility notice, dismiss it with Back.
+              # Avoid its action buttons, which can return to the launcher on this emulator.
+              try:
+                  warning = driver.find_element(AppiumBy.ID, "android:id/message").text or ""
+                  if "16 KB" in warning or "16 KB compatible" in warning:
+                      driver.back()
+                      time.sleep(2)
+                      print("ANDROID_16KB_WARNING_DISMISSED_WITH_BACK=true")
+              except Exception:
+                  pass
+
               current_package = driver.current_package
               print("APP_FOREGROUND_PACKAGE=" + str(current_package))
               if current_package != "org.sadi.cnc":
-                  raise RuntimeError("Sadi CNC did not remain in the foreground after launch.")
+                  raise RuntimeError("Sadi CNC was not in the foreground after the system prompt.")
 
               source = driver.page_source or ""
               print("APP_LAUNCHED=true")
