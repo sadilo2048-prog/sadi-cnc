@@ -720,8 +720,8 @@ ApplicationWindow {
         standardButtons: Dialog.NoButton
         closePolicy: Popup.NoAutoClose
 
-        onOpened: Qt.callLater(function() { window.showFullScreen() })
-        onClosed: window.showNormal()
+        onOpened: Qt.callLater(function() { window.showFullScreen(); stepImporter.setImmersiveMode(true) })
+        onClosed: { stepImporter.setImmersiveMode(false); window.showNormal() }
 
         contentItem: Flickable {
             id: viewerScroll
