@@ -81,7 +81,7 @@ jobs:
               "appium:app": "storage:filename=sadi-cnc-android.apk",
               "appium:newCommandTimeout": 120,
               "sauce:options": {
-                  "name": "Sadi CNC - Android launch smoke test",
+                  "name": "Sadi CNC - touch gesture regression test",
                   "build": "Sadi CNC GitHub Actions",
                   "appiumVersion": "2.11.0"
               }
