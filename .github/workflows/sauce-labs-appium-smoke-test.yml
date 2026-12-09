@@ -79,8 +79,8 @@ jobs:
           caps = {
               "platformName": "Android",
               "appium:automationName": "UiAutomator2",
-              "appium:deviceName": "Google Pixel 9a ps16k Emulator",
-              "appium:platformVersion": "17.0",
+              "appium:deviceName": "Google Pixel 9 Emulator",
+              "appium:platformVersion": "16.0",
               "appium:app": "storage:filename=sadi-cnc-android.apk",
               "appium:newCommandTimeout": 120,
               "sauce:options": {
@@ -101,26 +101,10 @@ jobs:
               evidence = Path("touch-test-artifacts")
               evidence.mkdir(exist_ok=True)
 
-              # Android 17 may show a first-run 16 KB ELF alignment warning.
-              # Dismiss only this OS dialog so the app's own controls can be tested.
-              for button_id in ("android:id/button2",):
-                  try:
-                      driver.find_element(AppiumBy.ID, button_id).click()
-                      print("ANDROID_COMPATIBILITY_WARNING_DISMISSED=" + button_id)
-                      time.sleep(2)
-                      break
-                  except Exception:
-                      pass
-
-              current_package = driver.current_package
-              print("PACKAGE_AFTER_COMPATIBILITY_DIALOG=" + str(current_package))
-              if current_package != "org.sadi.cnc":
-                  driver.execute_script("mobile: startActivity", {"appPackage": "org.sadi.cnc", "appActivity": "org.qtproject.qt.android.bindings.QtActivity"})
-                  time.sleep(8)
               current_package = driver.current_package
               print("APP_FOREGROUND_PACKAGE=" + str(current_package))
               if current_package != "org.sadi.cnc":
-                  raise RuntimeError("The app left foreground after the Android compatibility warning and could not be relaunched.")
+                  raise RuntimeError("Sadi CNC did not remain in the foreground after launch.")
 
               source = driver.page_source or ""
               print("APP_LAUNCHED=true")
