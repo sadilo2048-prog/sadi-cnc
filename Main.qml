@@ -127,7 +127,7 @@ ApplicationWindow {
             if (circle.valid) {
                 measurementResult = "شعاع R = " + Number(circle.radiusMm).toFixed(3)
                         + " mm  |  قطر D = " + Number(circle.diameterMm).toFixed(3) + " mm"
-                        + "\\n" + circle.centerDescription + ": X " + Number(circle.centerX).toFixed(3)
+                        + "\n" + circle.centerDescription + ": X " + Number(circle.centerX).toFixed(3)
                         + "  Y " + Number(circle.centerY).toFixed(3)
                         + "  Z " + Number(circle.centerZ).toFixed(3) + " mm"
                 measurementStatus = "اندازه‌گیری دایره انجام شد. " + measurementResult
@@ -729,13 +729,12 @@ ApplicationWindow {
             contentWidth: width
             contentHeight: viewerColumn.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
-            boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.VerticalFlick
             // Let model pointer handlers own gestures inside the 3D viewport;
             // keep vertical scrolling available everywhere else in the dialog.
             interactive: !modelTapHandler.pressed
 
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
 
             ColumnLayout {
                 id: viewerColumn
