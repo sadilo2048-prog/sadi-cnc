@@ -661,7 +661,7 @@ void StepImporter::setImmersiveMode(bool enabled) const
         QJniObject activity = QJniObject::callStaticObjectMethod(
             "org/qtproject/qt/android/QtNative", "activity", "()Landroid/app/Activity;");
         if (!activity.isValid())
-            return QVariant();
+            return;
         QJniObject androidWindow = activity.callObjectMethod(
             "getWindow", "()Landroid/view/Window;");
         if (!androidWindow.isValid())
