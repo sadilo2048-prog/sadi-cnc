@@ -115,7 +115,7 @@ jobs:
               current_package = driver.current_package
               print("PACKAGE_AFTER_COMPATIBILITY_DIALOG=" + str(current_package))
               if current_package != "org.sadi.cnc":
-                  driver.start_activity("org.sadi.cnc", "org.qtproject.qt.android.bindings.QtActivity")
+                  driver.execute_script("mobile: startActivity", {"appPackage": "org.sadi.cnc", "appActivity": "org.qtproject.qt.android.bindings.QtActivity"})
                   time.sleep(8)
               current_package = driver.current_package
               print("APP_FOREGROUND_PACKAGE=" + str(current_package))
