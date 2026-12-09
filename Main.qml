@@ -23,6 +23,10 @@ ApplicationWindow {
     property var selectedFaceInfo: ({})
     property var selectedEdgeInfo: ({})
     property bool edgeSelectionMode: false
+    property bool measurementMode: false
+    property var measurementStart: ({})
+    property string measurementStatus: ""
+    property string measurementResult: ""
     property string selectionHint: ""
     property string edgeDiagnosticReport: ""
 
@@ -90,6 +94,47 @@ ApplicationWindow {
         Qt.callLater(function() { runEdgeDiagnostics() })
     }
 
+    function resetMeasurement() {
+        measurementStart = ({})
+        measurementStatus = ""
+        measurementResult = ""
+    }
+
+    function registerMeasurementTarget(kind, info) {
+        if (!measurementMode || !info)
+            return
+        const number = kind === "edge" ? Number(info.edgeNumber) : Number(info.faceNumber)
+        if (!Number.isInteger(number) || number < 1) {
+            measurementStatus = "ابتدا یک وجه یا لبه معتبر انتخاب کن."
+            return
+        }
+
+        const target = {
+            kind: kind,
+            index: number - 1,
+            label: kind === "edge" ? "لبه " + number : "وجه " + number
+        }
+        if (!measurementStart.valid) {
+            target.valid = true
+            measurementStart = target
+            measurementResult = ""
+            measurementStatus = target.label + " به‌عنوان هندسه اول ثبت شد؛ هندسه دوم را انتخاب کن."
+            return
+        }
+
+        const result = stepImporter.distanceBetweenEntities(
+                    measurementStart.kind, measurementStart.index, target.kind, target.index)
+        if (result.valid) {
+            measurementResult = "فاصله کمینه " + measurementStart.label + " تا " + target.label
+                    + ": " + Number(result.distanceMm).toFixed(3) + " mm"
+            measurementStatus = measurementResult
+        } else {
+            measurementResult = ""
+            measurementStatus = result.error || "اندازه‌گیری انجام نشد."
+        }
+        measurementStart = ({})
+    }
+
     function refreshProjects() {
         projectsModel.clear()
         const items = projectStore.listProjects()
@@ -98,6 +143,7 @@ ApplicationWindow {
     }
 
     function setActiveProject(project) {
+        resetMeasurement()
         if (!project || !project.id)
             return
         activeProjectId = project.id
@@ -677,6 +723,33 @@ ApplicationWindow {
                 }
             }
 
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Button {
+                    Layout.fillWidth: true
+                    implicitHeight: 48
+                    text: window.measurementMode ? "✓ اندازه‌گیری فعال" : "اندازه‌گیری فاصله"
+                    highlighted: window.measurementMode
+                    onClicked: {
+                        window.measurementMode = !window.measurementMode
+                        window.resetMeasurement()
+                        window.selectionHint = ""
+                        if (window.measurementMode)
+                            window.measurementStatus = "نوع انتخاب را مشخص کن؛ سپس دو وجه یا لبه را یکی‌یکی انتخاب کن."
+                    }
+                }
+                Button {
+                    Layout.fillWidth: true
+                    implicitHeight: 48
+                    text: "پاک‌کردن اندازه"
+                    enabled: window.measurementMode || window.measurementResult.length > 0
+                    onClicked: window.resetMeasurement()
+                }
+            }
+
             Button {
                 text: "عیب‌یابی و تعمیر انتخاب لبه"
                 Layout.fillWidth: true
@@ -759,6 +832,7 @@ ApplicationWindow {
                     selectedFaceInfo = ({})
                     selectedEdgeInfo = stepImporter.edgeInfoForIndex(index)
                     selectionHint = ""
+                    registerMeasurementTarget("edge", selectedEdgeInfo)
                     edgePickerPopup.close()
                 }
 
@@ -879,6 +953,7 @@ ApplicationWindow {
                             if (edge >= 0) {
                                 selectedEdgeInfo = stepImporter.edgeInfoForIndex(edge)
                                 selectionHint = ""
+                                window.registerMeasurementTarget("edge", selectedEdgeInfo)
                             } else {
                                 selectedEdgeInfo = ({})
                                 meshView.setSelectedEdge(-1)
@@ -890,6 +965,8 @@ ApplicationWindow {
                             const tri = meshView.pickTriangleAt(px, py)
                             selectedFaceInfo = tri >= 0 ? stepImporter.faceInfoForTriangle(tri) : ({})
                             selectionHint = ""
+                            if (tri >= 0)
+                                window.registerMeasurementTarget("face", selectedFaceInfo)
                         }
                     }
                 }
@@ -976,11 +1053,12 @@ ApplicationWindow {
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: selectedEdgeInfo.edgeNumber ? 154 : selectedFaceInfo.faceNumber ? 108 : 50
+                Layout.preferredHeight: selectionDetailsColumn.implicitHeight + 20
                 radius: 12
                 color: "#171D24"
                 border.color: selectedEdgeInfo.edgeNumber || selectedFaceInfo.faceNumber ? window.gold : window.line
                 ColumnLayout {
+                    id: selectionDetailsColumn
                     anchors.fill: parent
                     anchors.margins: 10
                     spacing: 4
@@ -997,26 +1075,57 @@ ApplicationWindow {
                     }
                     Text {
                         visible: !!selectedEdgeInfo.edgeNumber
+                        Layout.fillWidth: true
                         text: "مرکز: X " + Number(selectedEdgeInfo.centerX).toFixed(2) + "  Y " + Number(selectedEdgeInfo.centerY).toFixed(2) + "  Z " + Number(selectedEdgeInfo.centerZ).toFixed(2) + " mm"
                         color: window.muted; font.pixelSize: 10
+                        wrapMode: Text.Wrap
                     }
                     Text {
                         visible: !!selectedFaceInfo.faceNumber
+                        Layout.fillWidth: true
                         text: selectedFaceInfo.surfaceType + "  |  مساحت: " + Number(selectedFaceInfo.area).toFixed(3) + " mm²"
                         color: "#E6E9EC"; font.pixelSize: 11
+                        wrapMode: Text.Wrap
                     }
                     Text {
                         visible: !!selectedFaceInfo.faceNumber
+                        Layout.fillWidth: true
                         text: "مرکز: X " + Number(selectedFaceInfo.centerX).toFixed(2) + "  Y " + Number(selectedFaceInfo.centerY).toFixed(2) + "  Z " + Number(selectedFaceInfo.centerZ).toFixed(2) + " mm"
                         color: window.muted; font.pixelSize: 10
+                        wrapMode: Text.Wrap
                     }
                     Text {
-                        visible: !selectedEdgeInfo.edgeNumber && !selectedFaceInfo.faceNumber
+                        visible: !selectedEdgeInfo.edgeNumber && !selectedFaceInfo.faceNumber && !window.measurementMode
+                        Layout.fillWidth: true
                         text: window.selectionHint.length > 0 ? window.selectionHint
                               : window.edgeSelectionMode ? "حالت انتخاب لبه فعال است؛ روی خط مرزی مدل ضربه بزن."
                               : "حالت انتخاب وجه فعال است؛ روی سطح مدل ضربه بزن."
                         color: window.muted; font.pixelSize: 10
+                        wrapMode: Text.Wrap
                     }
+                }
+            }
+
+            Rectangle {
+                visible: window.measurementMode
+                Layout.fillWidth: true
+                Layout.preferredHeight: measurementStatusLabel.implicitHeight + 20
+                radius: 12
+                color: "#202A25"
+                border.color: window.gold
+                Text {
+                    id: measurementStatusLabel
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    text: window.measurementStatus.length > 0
+                          ? window.measurementStatus
+                          : window.measurementStart.valid
+                            ? "هندسه اول ثبت شده؛ هندسه دوم را انتخاب کن."
+                            : "برای شروع، یک وجه یا لبه را انتخاب کن."
+                    color: window.measurementResult.length > 0 ? "#B8D7BD" : window.gold
+                    font.pixelSize: 11
+                    wrapMode: Text.Wrap
+                    verticalAlignment: Text.AlignVCenter
                 }
             }
 
@@ -1056,6 +1165,7 @@ ApplicationWindow {
                     }
                 }
             }
+
 
             RowLayout {
                 Layout.fillWidth: true
