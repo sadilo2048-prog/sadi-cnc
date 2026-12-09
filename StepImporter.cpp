@@ -43,6 +43,11 @@
 #include <cmath>
 #include <utility>
 
+#ifdef Q_OS_ANDROID
+#include <QJniObject>
+#include <QNativeInterface>
+#endif
+
 namespace {
 bool copyResource(const QString &resourcePath, const QString &targetPath)
 {
@@ -648,6 +653,36 @@ QVariantMap StepImporter::circleInfoForEntity(const QString &type, int index) co
     }
 
     return result;
+}
+
+
+void StepImporter::setImmersiveMode(bool enabled) const
+{
+#ifdef Q_OS_ANDROID
+    QNativeInterface::QAndroidApplication::runOnAndroidMainThread([enabled]() {
+        QJniObject activity = QNativeInterface::QAndroidApplication::context();
+        if (!activity.isValid())
+            return QVariant();
+        QJniObject androidWindow = activity.callObjectMethod(
+            "getWindow", "()Landroid/view/Window;");
+        if (!androidWindow.isValid())
+            return QVariant();
+        QJniObject decorView = androidWindow.callObjectMethod(
+            "getDecorView", "()Landroid/view/View;");
+        if (!decorView.isValid())
+            return QVariant();
+
+        // LAYOUT_STABLE | LAYOUT_HIDE_NAVIGATION | LAYOUT_FULLSCREEN |
+        // HIDE_NAVIGATION | FULLSCREEN | IMMERSIVE_STICKY
+        const jint immersiveFlags = 0x00000100 | 0x00000200 | 0x00000400
+                                    | 0x00000002 | 0x00000004 | 0x00001000;
+        decorView.callMethod<void>("setSystemUiVisibility", "(I)V",
+                                   enabled ? immersiveFlags : 0);
+        return QVariant();
+    }).waitForFinished();
+#else
+    Q_UNUSED(enabled);
+#endif
 }
 
 void StepImporter::clearModel()
