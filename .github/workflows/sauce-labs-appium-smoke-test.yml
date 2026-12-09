@@ -98,27 +98,41 @@ jobs:
               print("DEVICE_NAME=" + str(driver.capabilities.get("deviceName", "unknown")))
               print("PLATFORM_VERSION=" + str(driver.capabilities.get("platformVersion", "unknown")))
               time.sleep(8)
+              evidence = Path("touch-test-artifacts")
+              evidence.mkdir(exist_ok=True)
+
+              # Android 17 may show a first-run 16 KB ELF alignment warning.
+              # Dismiss only this OS dialog so the app's own controls can be tested.
+              for button_id in ("android:id/button1", "android:id/button2"):
+                  try:
+                      driver.find_element(AppiumBy.ID, button_id).click()
+                      print("ANDROID_COMPATIBILITY_WARNING_DISMISSED=" + button_id)
+                      time.sleep(2)
+                      break
+                  except Exception:
+                      pass
+
               source = driver.page_source or ""
               print("APP_LAUNCHED=true")
               print("PAGE_SOURCE_AVAILABLE=" + str(bool(source)))
+              (evidence / "main.xml").write_text(source, encoding="utf-8")
+              driver.get_screenshot_as_file(str(evidence / "main-screen.png"))
               if not source.strip():
                   raise RuntimeError("The app session started, but the UI hierarchy was empty.")
 
-              evidence = Path("touch-test-artifacts")
-              evidence.mkdir(exist_ok=True)
-              (evidence / "main.xml").write_text(source, encoding="utf-8")
               try:
                   driver.find_element(AppiumBy.XPATH, "//*[contains(@text,'بازکردن نمایشگر سه‌بعدی')]").click()
                   print("VIEWER_OPENED_BY_TEXT=true")
               except Exception:
                   size = driver.get_window_size()
-                  driver.execute_script("mobile: clickGesture", {"x": size["width"]//2, "y": int(size["height"]*0.42)})
+                  driver.execute_script("mobile: clickGesture", {"x": size["width"]//2, "y": int(size["height"]*0.38)})
                   print("VIEWER_OPENED_BY_COORDINATE=true")
               time.sleep(4)
               viewer = driver.page_source or ""
               (evidence / "viewer.xml").write_text(viewer, encoding="utf-8")
+              driver.get_screenshot_as_file(str(evidence / "viewer-screen.png"))
               if not any(x in viewer for x in ("بازگشت به منوی اصلی", "واردکردن فایل STEP", "اندازه‌گیری فاصله")):
-                  raise RuntimeError("The 3D viewer could not be verified; touch tests stopped.")
+                  raise RuntimeError("The 3D viewer could not be verified after dismissing Android system dialogs.")
 
               def shot(name):
                   p = evidence / (name + ".png")
