@@ -24,6 +24,8 @@ ApplicationWindow {
     property var selectedEdgeInfo: ({})
     property bool edgeSelectionMode: false
     property bool measurementMode: false
+    property bool circleMeasurementMode: false
+    property bool viewerFullscreen: true
     property var measurementStart: ({})
     property string measurementStatus: ""
     property string measurementResult: ""
@@ -100,9 +102,41 @@ ApplicationWindow {
         measurementResult = ""
     }
 
+    function openViewer() {
+        viewerDialog.open()
+        Qt.callLater(function() { window.showFullScreen() })
+    }
+
+    function leaveViewer() {
+        if (viewerDialog.visible)
+            viewerDialog.close()
+        window.showNormal()
+    }
+
     function registerMeasurementTarget(kind, info) {
-        if (!measurementMode || !info)
+        if ((!measurementMode && !circleMeasurementMode) || !info)
             return
+        const number = kind === "edge" ? Number(info.edgeNumber) : Number(info.faceNumber)
+        if (!Number.isInteger(number) || number < 1) {
+            measurementStatus = "ابتدا یک وجه یا لبه معتبر انتخاب کن."
+            return
+        }
+
+        if (circleMeasurementMode) {
+            const circle = stepImporter.circleInfoForEntity(kind, number - 1)
+            if (circle.valid) {
+                measurementResult = "شعاع R = " + Number(circle.radiusMm).toFixed(3)
+                        + " mm  |  قطر D = " + Number(circle.diameterMm).toFixed(3) + " mm"
+                        + "\\n" + circle.centerDescription + ": X " + Number(circle.centerX).toFixed(3)
+                        + "  Y " + Number(circle.centerY).toFixed(3)
+                        + "  Z " + Number(circle.centerZ).toFixed(3) + " mm"
+                measurementStatus = "اندازه‌گیری دایره انجام شد. " + measurementResult
+            } else {
+                measurementResult = ""
+                measurementStatus = circle.error || "دایره‌ای در هندسه انتخاب‌شده تشخیص داده نشد."
+            }
+            return
+        }
         const number = kind === "edge" ? Number(info.edgeNumber) : Number(info.faceNumber)
         if (!Number.isInteger(number) || number < 1) {
             measurementStatus = "ابتدا یک وجه یا لبه معتبر انتخاب کن."
@@ -185,6 +219,20 @@ ApplicationWindow {
     }
 
     Component.onCompleted: refreshProjects()
+
+    Shortcut {
+        sequence: Qt.Key_Back
+        context: Qt.ApplicationShortcut
+        enabled: viewerDialog.visible
+        onActivated: window.leaveViewer()
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        context: Qt.ApplicationShortcut
+        enabled: viewerDialog.visible
+        onActivated: window.leaveViewer()
+    }
 
     header: Rectangle {
         color: "#151A20"
@@ -432,7 +480,7 @@ ApplicationWindow {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
-                onClicked: viewerDialog.open()
+                onClicked: window.openViewer()
             }
 
             GridLayout {
@@ -664,17 +712,23 @@ ApplicationWindow {
     Dialog {
         id: viewerDialog
         modal: true
-        anchors.centerIn: parent
-        width: Math.min(window.width - 20, 720)
-        height: Math.min(window.height - 70, 760)
-        title: "نمایشگر سه‌بعدی"
-        standardButtons: Dialog.Close
+        anchors.fill: parent
+        padding: 0
+        title: ""
+        header: null
+        footer: null
+        standardButtons: Dialog.NoButton
+        closePolicy: Popup.NoAutoClose
+
+        onOpened: Qt.callLater(function() { window.showFullScreen() })
+        onClosed: window.showNormal()
 
         contentItem: Flickable {
             id: viewerScroll
             clip: true
             contentWidth: width
             contentHeight: viewerColumn.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.VerticalFlick
             // Let model pointer handlers own gestures inside the 3D viewport;
@@ -687,6 +741,14 @@ ApplicationWindow {
                 id: viewerColumn
                 width: viewerScroll.width
                 spacing: 8
+
+            Button {
+                visible: window.viewerFullscreen
+                text: "بازگشت به منوی اصلی"
+                Layout.fillWidth: true
+                implicitHeight: 40
+                onClicked: window.leaveViewer()
+            }
 
             Text {
                 Layout.fillWidth: true
@@ -735,10 +797,25 @@ ApplicationWindow {
                     highlighted: window.measurementMode
                     onClicked: {
                         window.measurementMode = !window.measurementMode
+                        window.circleMeasurementMode = false
                         window.resetMeasurement()
                         window.selectionHint = ""
                         if (window.measurementMode)
-                            window.measurementStatus = "نوع انتخاب را مشخص کن؛ سپس دو وجه یا لبه را یکی‌یکی انتخاب کن."
+                            window.measurementStatus = "دو وجه یا لبه را یکی‌یکی انتخاب کن."
+                    }
+                }
+                Button {
+                    Layout.fillWidth: true
+                    implicitHeight: 48
+                    text: window.circleMeasurementMode ? "✓ اندازه‌گیری دایره" : "شعاع و قطر دایره"
+                    highlighted: window.circleMeasurementMode
+                    onClicked: {
+                        window.circleMeasurementMode = !window.circleMeasurementMode
+                        window.measurementMode = false
+                        window.resetMeasurement()
+                        window.selectionHint = ""
+                        if (window.circleMeasurementMode)
+                            window.measurementStatus = "یک لبه دایره‌ای یا وجه استوانه‌ای را انتخاب کن."
                     }
                 }
                 Button {
@@ -923,8 +1000,8 @@ ApplicationWindow {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: false
-                Layout.preferredHeight: Math.max(190, Math.min(250, viewerDialog.height * 0.31))
-                Layout.minimumHeight: 190
+                Layout.preferredHeight: Math.max(360, window.height - 500)
+                Layout.minimumHeight: 320
                 radius: 14
                 color: "#0D1116"
                 border.color: window.line
@@ -1095,7 +1172,7 @@ ApplicationWindow {
                         wrapMode: Text.Wrap
                     }
                     Text {
-                        visible: !selectedEdgeInfo.edgeNumber && !selectedFaceInfo.faceNumber && !window.measurementMode
+                        visible: !selectedEdgeInfo.edgeNumber && !selectedFaceInfo.faceNumber && !window.measurementMode && !window.circleMeasurementMode
                         Layout.fillWidth: true
                         text: window.selectionHint.length > 0 ? window.selectionHint
                               : window.edgeSelectionMode ? "حالت انتخاب لبه فعال است؛ روی خط مرزی مدل ضربه بزن."
@@ -1107,7 +1184,7 @@ ApplicationWindow {
             }
 
             Rectangle {
-                visible: window.measurementMode
+                visible: window.measurementMode || window.circleMeasurementMode
                 Layout.fillWidth: true
                 Layout.preferredHeight: measurementStatusLabel.implicitHeight + 20
                 radius: 12
@@ -1119,9 +1196,11 @@ ApplicationWindow {
                     anchors.margins: 10
                     text: window.measurementStatus.length > 0
                           ? window.measurementStatus
-                          : window.measurementStart.valid
-                            ? "هندسه اول ثبت شده؛ هندسه دوم را انتخاب کن."
-                            : "برای شروع، یک وجه یا لبه را انتخاب کن."
+                          : window.circleMeasurementMode
+                            ? "یک لبه دایره‌ای یا وجه استوانه‌ای را انتخاب کن."
+                            : window.measurementStart.valid
+                              ? "هندسه اول ثبت شده؛ هندسه دوم را انتخاب کن."
+                              : "برای شروع، یک وجه یا لبه را انتخاب کن."
                     color: window.measurementResult.length > 0 ? "#B8D7BD" : window.gold
                     font.pixelSize: 11
                     wrapMode: Text.Wrap
@@ -1239,9 +1318,9 @@ ApplicationWindow {
         }
 
         background: Rectangle {
-            color: "#20262D"
-            radius: 14
-            border.color: window.gold
+            color: "#101317"
+            radius: 0
+            border.width: 0
         }
     }
 
