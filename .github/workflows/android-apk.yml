@@ -94,16 +94,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APK_PATH="\${{ steps.apk.outputs.path }}"
-          ALIGNED_PATH="\${APK_PATH%.apk}.aligned.apk"
+          APK_PATH="${{ steps.apk.outputs.path }}"
+          ALIGNED_PATH="${APK_PATH%.apk}.aligned.apk"
           "$ANDROID_SDK_ROOT/build-tools/36.0.0/zipalign" -P 16 -f -v 4 "$APK_PATH" "$ALIGNED_PATH"
           "$ANDROID_SDK_ROOT/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$ALIGNED_PATH"
           mv "$ALIGNED_PATH" "$APK_PATH"
       - name: Sign APK with persistent release key
         shell: bash
         env:
-          ANDROID_KEYSTORE_BASE64: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
           KEYSTORE_PATH="$RUNNER_TEMP/sadi-cnc-release.jks"
@@ -118,15 +118,15 @@ jobs:
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
             --key-pass env:ANDROID_KEYSTORE_PASSWORD \
             --ks-key-alias sadi-cnc-release \
-            --out "\${{ steps.apk.outputs.path }}.signed.apk" \
-            "\${{ steps.apk.outputs.path }}"
-          mv "\${{ steps.apk.outputs.path }}.signed.apk" "\${{ steps.apk.outputs.path }}"
-          "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --verbose "\${{ steps.apk.outputs.path }}"
-          "$ANDROID_SDK_ROOT/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "\${{ steps.apk.outputs.path }}"
+            --out "${{ steps.apk.outputs.path }}.signed.apk" \
+            "${{ steps.apk.outputs.path }}"
+          mv "${{ steps.apk.outputs.path }}.signed.apk" "${{ steps.apk.outputs.path }}"
+          "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --verbose "${{ steps.apk.outputs.path }}"
+          "$ANDROID_SDK_ROOT/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "${{ steps.apk.outputs.path }}"
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: sadi-cnc-android-arm64-16kb
-          path: \${{ steps.apk.outputs.path }}
+          path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
           retention-days: 14
