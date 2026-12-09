@@ -23,8 +23,78 @@ ApplicationWindow {
     property var selectedFaceInfo: ({})
     property var selectedEdgeInfo: ({})
     property bool edgeSelectionMode: false
+    property bool measurementMode: false
+    property bool circleMeasurementMode: false
+    property bool viewerFullscreen: true
+    property var measurementStart: ({})
+    property string measurementStatus: ""
+    property string measurementResult: ""
     property string selectionHint: ""
     property string edgeDiagnosticReport: ""
+    property var viewUndoStack: []
+    property var viewRedoStack: []
+
+    function captureViewState() {
+        return {
+            rotationX: meshView.rotationX,
+            rotationY: meshView.rotationY,
+            zoomFactor: meshView.zoomFactor,
+            panX: meshView.panX,
+            panY: meshView.panY
+        }
+    }
+
+    function sameViewState(a, b) {
+        return a && b && a.rotationX === b.rotationX && a.rotationY === b.rotationY
+                && a.zoomFactor === b.zoomFactor && a.panX === b.panX && a.panY === b.panY
+    }
+
+    function recordViewUndo() {
+        const state = captureViewState()
+        const stack = viewUndoStack.slice()
+        if (stack.length > 0 && sameViewState(stack[stack.length - 1], state))
+            return
+        stack.push(state)
+        if (stack.length > 60)
+            stack.shift()
+        viewUndoStack = stack
+        viewRedoStack = []
+    }
+
+    function undoView() {
+        if (viewUndoStack.length === 0)
+            return
+        const current = captureViewState()
+        const undo = viewUndoStack.slice()
+        const previous = undo.pop()
+        const redo = viewRedoStack.slice()
+        redo.push(current)
+        viewUndoStack = undo
+        viewRedoStack = redo
+        meshView.rotationX = previous.rotationX
+        meshView.rotationY = previous.rotationY
+        meshView.zoomFactor = previous.zoomFactor
+        meshView.panX = previous.panX
+        meshView.panY = previous.panY
+    }
+
+    function redoView() {
+        if (viewRedoStack.length === 0)
+            return
+        const current = captureViewState()
+        const redo = viewRedoStack.slice()
+        const next = redo.pop()
+        const undo = viewUndoStack.slice()
+        undo.push(current)
+        viewRedoStack = redo
+        viewUndoStack = undo
+        meshView.rotationX = next.rotationX
+        meshView.rotationY = next.rotationY
+        meshView.zoomFactor = next.zoomFactor
+        meshView.panX = next.panX
+        meshView.panY = next.panY
+    }
+
 
     function runEdgeDiagnostics() {
         const snapshot = meshView.diagnosticSnapshot()
@@ -90,6 +160,73 @@ ApplicationWindow {
         Qt.callLater(function() { runEdgeDiagnostics() })
     }
 
+    function resetMeasurement() {
+        measurementStart = ({})
+        measurementStatus = ""
+        measurementResult = ""
+    }
+
+    function openViewer() {
+        viewerDialog.open()
+        Qt.callLater(function() { window.showFullScreen() })
+    }
+
+    function leaveViewer() {
+        if (viewerDialog.visible)
+            viewerDialog.close()
+        window.showNormal()
+    }
+
+    function registerMeasurementTarget(kind, info) {
+        if ((!measurementMode && !circleMeasurementMode) || !info)
+            return
+        const number = kind === "edge" ? Number(info.edgeNumber) : Number(info.faceNumber)
+        if (!Number.isInteger(number) || number < 1) {
+            measurementStatus = "ابتدا یک وجه یا لبه معتبر انتخاب کن."
+            return
+        }
+
+        if (circleMeasurementMode) {
+            const circle = stepImporter.circleInfoForEntity(kind, number - 1)
+            if (circle.valid) {
+                measurementResult = "شعاع R = " + Number(circle.radiusMm).toFixed(3)
+                        + " mm  |  قطر D = " + Number(circle.diameterMm).toFixed(3) + " mm"
+                        + "\n" + circle.centerDescription + ": X " + Number(circle.centerX).toFixed(3)
+                        + "  Y " + Number(circle.centerY).toFixed(3)
+                        + "  Z " + Number(circle.centerZ).toFixed(3) + " mm"
+                measurementStatus = "اندازه‌گیری دایره انجام شد. " + measurementResult
+            } else {
+                measurementResult = ""
+                measurementStatus = circle.error || "دایره‌ای در هندسه انتخاب‌شده تشخیص داده نشد."
+            }
+            return
+        }
+        const target = {
+            kind: kind,
+            index: number - 1,
+            label: kind === "edge" ? "لبه " + number : "وجه " + number
+        }
+        if (!measurementStart.valid) {
+            target.valid = true
+            measurementStart = target
+            measurementResult = ""
+            measurementStatus = target.label + " به‌عنوان هندسه اول ثبت شد؛ هندسه دوم را انتخاب کن."
+            return
+        }
+
+        const result = stepImporter.distanceBetweenEntities(
+                    measurementStart.kind, measurementStart.index, target.kind, target.index)
+        if (result.valid) {
+            measurementResult = "فاصله کمینه " + measurementStart.label + " تا " + target.label
+                    + ": " + Number(result.distanceMm).toFixed(3) + " mm"
+            measurementStatus = measurementResult
+        } else {
+            measurementResult = ""
+            measurementStatus = result.error || "اندازه‌گیری انجام نشد."
+        }
+        measurementStart = ({})
+    }
+
     function refreshProjects() {
         projectsModel.clear()
         const items = projectStore.listProjects()
@@ -98,6 +235,7 @@ ApplicationWindow {
     }
 
     function setActiveProject(project) {
+        resetMeasurement()
         if (!project || !project.id)
             return
         activeProjectId = project.id
@@ -140,67 +278,18 @@ ApplicationWindow {
 
     Component.onCompleted: refreshProjects()
 
-    header: Rectangle {
-        color: "#151A20"
-        height: 76
-        border.color: window.line
-        border.width: 1
+    Shortcut {
+        sequence: Qt.Key_Back
+        context: Qt.ApplicationShortcut
+        enabled: viewerDialog.visible
+        onActivated: window.leaveViewer()
+    }
 
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 20
-            anchors.rightMargin: 20
-            spacing: 12
-
-            Rectangle {
-                width: 42
-                height: 42
-                radius: 12
-                color: "#29251E"
-                border.color: window.gold
-                border.width: 1
-                Text {
-                    anchors.centerIn: parent
-                    text: "S"
-                    color: window.gold
-                    font.pixelSize: 24
-                    font.bold: true
-                }
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 2
-                Text {
-                    text: "SADI CNC"
-                    color: "#F2F3F4"
-                    font.pixelSize: 17
-                    font.bold: true
-                    font.letterSpacing: 1.5
-                }
-                Text {
-                    text: "PROFESSIONAL  •  ANDROID"
-                    color: window.muted
-                    font.pixelSize: 9
-                    font.letterSpacing: 1.2
-                }
-            }
-
-            Rectangle {
-                radius: 8
-                color: "#222A25"
-                border.color: "#435A49"
-                implicitWidth: statusLabel.implicitWidth + 18
-                implicitHeight: 28
-                Text {
-                    id: statusLabel
-                    anchors.centerIn: parent
-                    text: "نسخه ۰٫۲"
-                    color: "#A8C9AE"
-                    font.pixelSize: 11
-                }
-            }
-        }
+    Shortcut {
+        sequence: "Escape"
+        context: Qt.ApplicationShortcut
+        enabled: viewerDialog.visible
+        onActivated: window.leaveViewer()
     }
 
     ScrollView {
@@ -386,7 +475,7 @@ ApplicationWindow {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
-                onClicked: viewerDialog.open()
+                onClicked: window.openViewer()
             }
 
             GridLayout {
@@ -618,14 +707,45 @@ ApplicationWindow {
     Dialog {
         id: viewerDialog
         modal: true
-        anchors.centerIn: parent
-        width: Math.min(window.width - 20, 720)
-        height: Math.min(window.height - 70, 760)
-        title: "نمایشگر سه‌بعدی"
-        standardButtons: Dialog.Close
+        x: 0
+        y: 0
+        width: window.width
+        height: window.height
+        padding: 0
+        title: ""
+        header: null
+        footer: null
+        standardButtons: Dialog.NoButton
+        closePolicy: Popup.NoAutoClose
 
-        contentItem: ColumnLayout {
-            spacing: 10
+        onOpened: Qt.callLater(function() { window.showFullScreen(); stepImporter.setImmersiveMode(true) })
+        onClosed: { stepImporter.setImmersiveMode(false); window.showNormal() }
+
+        contentItem: Flickable {
+            id: viewerScroll
+            clip: true
+            contentWidth: width
+            contentHeight: viewerColumn.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            // Let model pointer handlers own gestures inside the 3D viewport;
+            // keep vertical scrolling available everywhere else in the dialog.
+            interactive: !modelTapHandler.pressed
+
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
+
+            ColumnLayout {
+                id: viewerColumn
+                width: viewerScroll.width
+                spacing: 8
+
+            Button {
+                visible: window.viewerFullscreen
+                text: "بازگشت به منوی اصلی"
+                Layout.fillWidth: true
+                implicitHeight: 40
+                onClicked: window.leaveViewer()
+            }
 
             Text {
                 Layout.fillWidth: true
@@ -659,6 +779,48 @@ ApplicationWindow {
                         projectRequiredNotice.open()
                     else
                         stepFileDialog.open()
+                }
+            }
+
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Button {
+                    Layout.fillWidth: true
+                    implicitHeight: 48
+                    text: window.measurementMode ? "✓ اندازه‌گیری فعال" : "اندازه‌گیری فاصله"
+                    highlighted: window.measurementMode
+                    onClicked: {
+                        window.measurementMode = !window.measurementMode
+                        window.circleMeasurementMode = false
+                        window.resetMeasurement()
+                        window.selectionHint = ""
+                        if (window.measurementMode)
+                            window.measurementStatus = "دو وجه یا لبه را یکی‌یکی انتخاب کن."
+                    }
+                }
+                Button {
+                    Layout.fillWidth: true
+                    implicitHeight: 48
+                    text: window.circleMeasurementMode ? "✓ اندازه‌گیری دایره" : "شعاع و قطر دایره"
+                    highlighted: window.circleMeasurementMode
+                    onClicked: {
+                        window.circleMeasurementMode = !window.circleMeasurementMode
+                        window.measurementMode = false
+                        window.resetMeasurement()
+                        window.selectionHint = ""
+                        if (window.circleMeasurementMode)
+                            window.measurementStatus = "یک لبه دایره‌ای یا وجه استوانه‌ای را انتخاب کن."
+                    }
+                }
+                Button {
+                    Layout.fillWidth: true
+                    implicitHeight: 48
+                    text: "پاک‌کردن اندازه"
+                    enabled: window.measurementMode || window.circleMeasurementMode || window.measurementResult.length > 0
+                    onClicked: window.resetMeasurement()
                 }
             }
 
@@ -744,6 +906,7 @@ ApplicationWindow {
                     selectedFaceInfo = ({})
                     selectedEdgeInfo = stepImporter.edgeInfoForIndex(index)
                     selectionHint = ""
+                    registerMeasurementTarget("edge", selectedEdgeInfo)
                     edgePickerPopup.close()
                 }
 
@@ -834,8 +997,8 @@ ApplicationWindow {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: false
-                Layout.preferredHeight: Math.max(220, Math.min(300, viewerDialog.height * 0.38))
-                Layout.minimumHeight: 220
+                Layout.preferredHeight: Math.max(360, window.height - 500)
+                Layout.minimumHeight: 320
                 radius: 14
                 color: "#0D1116"
                 border.color: window.line
@@ -847,65 +1010,208 @@ ApplicationWindow {
                     anchors.margins: 1
                 }
 
-                MouseArea {
-                    anchors.fill: parent
-                    acceptedButtons: Qt.LeftButton
-                    property real previousX: 0
-                    property real previousY: 0
-                    property real pressX: 0
-                    property real pressY: 0
-
-                    onPressed: {
-                        previousX = mouse.x
-                        previousY = mouse.y
-                        pressX = mouse.x
-                        pressY = mouse.y
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.margins: 10
+                    z: 5
+                    radius: 9
+                    color: "#CC171D24"
+                    border.color: "#806D5938"
+                    width: brandLabel.implicitWidth + 18
+                    height: 30
+                    Text {
+                        id: brandLabel
+                        anchors.centerIn: parent
+                        text: "SADI CNC  •  نسخه ۰٫۲"
+                        color: "#E6C98F"
+                        font.pixelSize: 10
+                        font.bold: true
+                        letterSpacing: 0.4
                     }
+                }
 
-                    onReleased: {
-                        if (Math.abs(mouse.x - pressX) < 4 && Math.abs(mouse.y - pressY) < 4) {
-                            if (window.edgeSelectionMode) {
-                                const edge = meshView.pickEdgeAt(mouse.x, mouse.y)
-                                selectedFaceInfo = ({})
-                                meshView.setSelectedTriangle(-1)
-                                if (edge >= 0) {
-                                    selectedEdgeInfo = stepImporter.edgeInfoForIndex(edge)
-                                    selectionHint = ""
-                                } else {
-                                    selectedEdgeInfo = ({})
-                                    meshView.setSelectedEdge(-1)
-                                    selectionHint = "لبه‌ای در محدوده لمس پیدا نشد؛ روی خط مرزی طلایی مدل ضربه بزن یا بزرگ‌نمایی کن."
-                                }
-                            } else {
-                                meshView.setSelectedEdge(-1)
-                                selectedEdgeInfo = ({})
-                                const tri = meshView.pickTriangleAt(mouse.x, mouse.y)
-                                selectedFaceInfo = tri >= 0 ? stepImporter.faceInfoForTriangle(tri) : ({})
-                                selectionHint = ""
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 12
+                    z: 6
+                    radius: 22
+                    color: "#CC171D24"
+                    border.color: "#806D5938"
+                    width: 48
+                    height: 104
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 6
+                        Button {
+                            width: 38
+                            height: 38
+                            text: "↶"
+                            font.pixelSize: 25
+                            enabled: window.viewUndoStack.length > 0
+                            onClicked: window.undoView()
+                            background: Rectangle {
+                                radius: 19
+                                color: parent.enabled ? "#3A3025" : "#252B31"
+                                border.color: parent.enabled ? window.gold : "#414951"
+                            }
+                            contentItem: Text {
+                                text: parent.text
+                                color: parent.enabled ? "#F0D8AD" : "#77818B"
+                                font.pixelSize: 24
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                        Button {
+                            width: 38
+                            height: 38
+                            text: "↷"
+                            font.pixelSize: 25
+                            enabled: window.viewRedoStack.length > 0
+                            onClicked: window.redoView()
+                            background: Rectangle {
+                                radius: 19
+                                color: parent.enabled ? "#3A3025" : "#252B31"
+                                border.color: parent.enabled ? window.gold : "#414951"
+                            }
+                            contentItem: Text {
+                                text: parent.text
+                                color: parent.enabled ? "#F0D8AD" : "#77818B"
+                                font.pixelSize: 24
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
                             }
                         }
                     }
+                }
 
-                    onPositionChanged: {
-                        if (!pressed)
-                            return
-                        const dx = mouse.x - previousX
-                        const dy = mouse.y - previousY
-                        meshView.rotationY += dx * 0.65
-                        meshView.rotationX = Math.max(-82, Math.min(82, meshView.rotationX + dy * 0.65))
-                        previousX = mouse.x
-                        previousY = mouse.y
+                // TapHandler keeps single-touch picking passive so a second
+                // finger can be promoted to a pinch gesture.
+                TapHandler {
+                    id: modelTapHandler
+                    acceptedButtons: Qt.LeftButton
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
+
+                    onTapped: (eventPoint, button) => {
+                        const px = eventPoint.position.x - 1
+                        const py = eventPoint.position.y - 1
+                        if (window.edgeSelectionMode) {
+                            const edge = meshView.pickEdgeAt(px, py)
+                            selectedFaceInfo = ({})
+                            meshView.setSelectedTriangle(-1)
+                            if (edge >= 0) {
+                                selectedEdgeInfo = stepImporter.edgeInfoForIndex(edge)
+                                selectionHint = ""
+                                window.registerMeasurementTarget("edge", selectedEdgeInfo)
+                            } else {
+                                selectedEdgeInfo = ({})
+                                meshView.setSelectedEdge(-1)
+                                selectionHint = "لبه‌ای در محدوده لمس پیدا نشد؛ روی خط مرزی طلایی مدل ضربه بزن یا بزرگ‌نمایی کن."
+                            }
+                        } else {
+                            meshView.setSelectedEdge(-1)
+                            selectedEdgeInfo = ({})
+                            const tri = meshView.pickTriangleAt(px, py)
+                            selectedFaceInfo = tri >= 0 ? stepImporter.faceInfoForTriangle(tri) : ({})
+                            selectionHint = ""
+                            if (tri >= 0)
+                                window.registerMeasurementTarget("face", selectedFaceInfo)
+                        }
                     }
+                }
+
+                // One-finger drag rotates the model. The Flickable is temporarily
+                // disabled while a finger is down inside this viewport.
+                DragHandler {
+                    id: modelDragHandler
+                    target: null
+                    acceptedButtons: Qt.LeftButton
+                    grabPermissions: PointerHandler.CanTakeOverFromAnything
+                                      | PointerHandler.ApprovesTakeOverByAnything
+                    property real startRotationX: 0
+                    property real startRotationY: 0
+
+                    onActiveChanged: {
+                        if (active) {
+                            window.recordViewUndo()
+                            startRotationX = meshView.rotationX
+                            startRotationY = meshView.rotationY
+                        }
+                    }
+                    onTranslationChanged: {
+                        if (!active)
+                            return
+                        meshView.rotationY = startRotationY + translation.x * 0.52
+                        meshView.rotationX = Math.max(-82, Math.min(82,
+                            startRotationX + translation.y * 0.52))
+                    }
+                }
+
+                // Two-finger pinch owns both touch points and cannot be stolen
+                // by the dialog's vertical Flickable.
+                PinchHandler {
+                    id: modelPinchHandler
+                    target: null
+                    minimumPointCount: 2
+                    maximumPointCount: 2
+                    grabPermissions: PointerHandler.CanTakeOverFromAnything
+                                      | PointerHandler.ApprovesTakeOverByAnything
+                    property real baseZoom: 1.0
+                    property real basePanX: 0.0
+                    property real basePanY: 0.0
+                    property real baseCentroidX: 0.0
+                    property real baseCentroidY: 0.0
+
+                    function updatePinchTransform() {
+                        if (!active)
+                            return
+
+                        const nextZoom = Math.max(0.45, Math.min(3.2, baseZoom * scale))
+                        const ratio = nextZoom / baseZoom
+                        const currentCentroidX = centroid.position.x - 1
+                        const currentCentroidY = centroid.position.y - 1
+
+                        // pan values are offsets from the viewport center, not
+                        // absolute screen coordinates. Keep the initial pinch
+                        // point anchored while also following centroid movement.
+                        const viewportCenterX = meshView.width * 0.5
+                        const viewportCenterY = meshView.height * 0.49
+                        const anchoredPanX = basePanX
+                            + (baseCentroidX - viewportCenterX - basePanX) * (1.0 - ratio)
+                        const anchoredPanY = basePanY
+                            + (baseCentroidY - viewportCenterY - basePanY) * (1.0 - ratio)
+
+                        meshView.zoomFactor = nextZoom
+                        meshView.panX = anchoredPanX + currentCentroidX - baseCentroidX
+                        meshView.panY = anchoredPanY + currentCentroidY - baseCentroidY
+                    }
+
+                    onActiveChanged: {
+                        if (active) {
+                            window.recordViewUndo()
+                            baseZoom = meshView.zoomFactor
+                            basePanX = meshView.panX
+                            basePanY = meshView.panY
+                            baseCentroidX = centroid.position.x - 1
+                            baseCentroidY = centroid.position.y - 1
+                        }
+                    }
+
+                    onScaleChanged: updatePinchTransform()
+                    onCentroidChanged: updatePinchTransform()
                 }
             }
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: selectedEdgeInfo.edgeNumber ? 154 : selectedFaceInfo.faceNumber ? 108 : 50
+                Layout.preferredHeight: selectionDetailsColumn.implicitHeight + 20
                 radius: 12
                 color: "#171D24"
                 border.color: selectedEdgeInfo.edgeNumber || selectedFaceInfo.faceNumber ? window.gold : window.line
                 ColumnLayout {
+                    id: selectionDetailsColumn
                     anchors.fill: parent
                     anchors.margins: 10
                     spacing: 4
@@ -922,26 +1228,59 @@ ApplicationWindow {
                     }
                     Text {
                         visible: !!selectedEdgeInfo.edgeNumber
+                        Layout.fillWidth: true
                         text: "مرکز: X " + Number(selectedEdgeInfo.centerX).toFixed(2) + "  Y " + Number(selectedEdgeInfo.centerY).toFixed(2) + "  Z " + Number(selectedEdgeInfo.centerZ).toFixed(2) + " mm"
                         color: window.muted; font.pixelSize: 10
+                        wrapMode: Text.Wrap
                     }
                     Text {
                         visible: !!selectedFaceInfo.faceNumber
+                        Layout.fillWidth: true
                         text: selectedFaceInfo.surfaceType + "  |  مساحت: " + Number(selectedFaceInfo.area).toFixed(3) + " mm²"
                         color: "#E6E9EC"; font.pixelSize: 11
+                        wrapMode: Text.Wrap
                     }
                     Text {
                         visible: !!selectedFaceInfo.faceNumber
+                        Layout.fillWidth: true
                         text: "مرکز: X " + Number(selectedFaceInfo.centerX).toFixed(2) + "  Y " + Number(selectedFaceInfo.centerY).toFixed(2) + "  Z " + Number(selectedFaceInfo.centerZ).toFixed(2) + " mm"
                         color: window.muted; font.pixelSize: 10
+                        wrapMode: Text.Wrap
                     }
                     Text {
-                        visible: !selectedEdgeInfo.edgeNumber && !selectedFaceInfo.faceNumber
+                        visible: !selectedEdgeInfo.edgeNumber && !selectedFaceInfo.faceNumber && !window.measurementMode && !window.circleMeasurementMode
+                        Layout.fillWidth: true
                         text: window.selectionHint.length > 0 ? window.selectionHint
                               : window.edgeSelectionMode ? "حالت انتخاب لبه فعال است؛ روی خط مرزی مدل ضربه بزن."
                               : "حالت انتخاب وجه فعال است؛ روی سطح مدل ضربه بزن."
                         color: window.muted; font.pixelSize: 10
+                        wrapMode: Text.Wrap
                     }
+                }
+            }
+
+            Rectangle {
+                visible: window.measurementMode || window.circleMeasurementMode
+                Layout.fillWidth: true
+                Layout.preferredHeight: measurementStatusLabel.implicitHeight + 20
+                radius: 12
+                color: "#202A25"
+                border.color: window.gold
+                Text {
+                    id: measurementStatusLabel
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    text: window.measurementStatus.length > 0
+                          ? window.measurementStatus
+                          : window.circleMeasurementMode
+                            ? "یک لبه دایره‌ای یا وجه استوانه‌ای را انتخاب کن."
+                            : window.measurementStart.valid
+                              ? "هندسه اول ثبت شده؛ هندسه دوم را انتخاب کن."
+                              : "برای شروع، یک وجه یا لبه را انتخاب کن."
+                    color: window.measurementResult.length > 0 ? "#B8D7BD" : window.gold
+                    font.pixelSize: 11
+                    wrapMode: Text.Wrap
+                    verticalAlignment: Text.AlignVCenter
                 }
             }
 
@@ -982,6 +1321,7 @@ ApplicationWindow {
                 }
             }
 
+
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
@@ -990,7 +1330,7 @@ ApplicationWindow {
                     text: "−"
                     Layout.fillWidth: true
                     implicitHeight: 42
-                    onClicked: meshView.zoomFactor = Math.max(0.45, meshView.zoomFactor - 0.15)
+                    onClicked: { window.recordViewUndo(); meshView.zoomFactor = Math.max(0.45, meshView.zoomFactor - 0.15) }
                 }
                 Text {
                     text: Math.round(meshView.zoomFactor * 100) + "%"
@@ -1003,13 +1343,13 @@ ApplicationWindow {
                     text: "+"
                     Layout.fillWidth: true
                     implicitHeight: 42
-                    onClicked: meshView.zoomFactor = Math.min(3.2, meshView.zoomFactor + 0.15)
+                    onClicked: { window.recordViewUndo(); meshView.zoomFactor = Math.min(3.2, meshView.zoomFactor + 0.15) }
                 }
                 Button {
-                    text: "بازنشانی نما"
+                    text: "نمایش کامل مدل"
                     Layout.fillWidth: true
                     implicitHeight: 42
-                    onClicked: meshView.resetView()
+                    onClicked: { window.recordViewUndo(); meshView.resetView() }
                 }
             }
 
@@ -1020,42 +1360,43 @@ ApplicationWindow {
                     text: "←"
                     Layout.fillWidth: true
                     implicitHeight: 40
-                    onClicked: meshView.panX -= 24
+                    onClicked: { window.recordViewUndo(); meshView.panX -= 24 }
                 }
                 Button {
                     text: "↑"
                     Layout.fillWidth: true
                     implicitHeight: 40
-                    onClicked: meshView.panY -= 24
+                    onClicked: { window.recordViewUndo(); meshView.panY -= 24 }
                 }
                 Button {
                     text: "↓"
                     Layout.fillWidth: true
                     implicitHeight: 40
-                    onClicked: meshView.panY += 24
+                    onClicked: { window.recordViewUndo(); meshView.panY += 24 }
                 }
                 Button {
                     text: "→"
                     Layout.fillWidth: true
                     implicitHeight: 40
-                    onClicked: meshView.panX += 24
+                    onClicked: { window.recordViewUndo(); meshView.panX += 24 }
                 }
             }
 
             Text {
                 Layout.fillWidth: true
-                text: "انتخاب وجه یا لبه: ضربه روی مدل  •  چرخش: کشیدن  •  بزرگ‌نمایی و جابه‌جایی: دکمه‌ها"
+                text: "انتخاب لبه/وجه: لمس  •  چرخش: کشیدن با یک انگشت  •  زوم: باز و بسته کردن دو انگشت  •  جابه‌جایی: حرکت هم‌زمان دو انگشت"
                 color: window.muted
                 font.pixelSize: 10
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
             }
+            }
         }
 
         background: Rectangle {
-            color: "#20262D"
-            radius: 14
-            border.color: window.gold
+            color: "#101317"
+            radius: 0
+            border.width: 0
         }
     }
 

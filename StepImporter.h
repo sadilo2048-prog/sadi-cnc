@@ -33,6 +33,10 @@ public:
     QVariantList meshEdges() const { return m_meshEdges; }
     Q_INVOKABLE QVariantMap faceInfoForTriangle(int triangleIndex) const;
     Q_INVOKABLE QVariantMap edgeInfoForIndex(int edgeIndex) const;
+    Q_INVOKABLE QVariantMap distanceBetweenEntities(const QString &firstType, int firstIndex,
+                                                     const QString &secondType, int secondIndex) const;
+    Q_INVOKABLE QVariantMap circleInfoForEntity(const QString &type, int index) const;
+    Q_INVOKABLE void setImmersiveMode(bool enabled) const;
     QString savedFilePath() const { return m_savedFilePath; }
 
     Q_INVOKABLE bool importStep(const QUrl &sourceUrl);

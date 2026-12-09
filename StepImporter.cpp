@@ -2,8 +2,12 @@
 
 #include <BRepBndLib.hxx>
 #include <BRepGProp.hxx>
-#include <BRepAdaptor_Surface.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <GeomAbs_CurveType.hxx>
+#include <gp_Circ.hxx>
+#include <gp_Cylinder.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
@@ -13,6 +17,7 @@
 #include <Poly_Triangle.hxx>
 #include <Poly_Triangulation.hxx>
 #include <STEPControl_Reader.hxx>
+#include <Standard_Failure.hxx>
 #include <TopAbs_Orientation.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp_Explorer.hxx>
@@ -36,6 +41,10 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
+
+#ifdef Q_OS_ANDROID
+#include <QJniObject>
+#endif
 
 namespace {
 bool copyResource(const QString &resourcePath, const QString &targetPath)
@@ -490,6 +499,189 @@ QVariantMap StepImporter::edgeInfoForIndex(int edgeIndex) const
     result.insert(QStringLiteral("centerY"), center.Y());
     result.insert(QStringLiteral("centerZ"), center.Z());
     return result;
+}
+
+QVariantMap StepImporter::distanceBetweenEntities(const QString &firstType, int firstIndex,
+                                                   const QString &secondType, int secondIndex) const
+{
+    QVariantMap result;
+    TopoDS_Shape firstShape;
+    TopoDS_Shape secondShape;
+
+    const auto resolveShape = [this](const QString &type, int index, TopoDS_Shape *shape) -> bool {
+        if (!shape || index < 0)
+            return false;
+        if (type == QStringLiteral("face") && index < m_faces.size()) {
+            *shape = m_faces.at(index);
+            return !shape->IsNull();
+        }
+        if (type == QStringLiteral("edge") && index < m_edges.size()) {
+            *shape = m_edges.at(index);
+            return !shape->IsNull();
+        }
+        return false;
+    };
+
+    if (!resolveShape(firstType, firstIndex, &firstShape)
+        || !resolveShape(secondType, secondIndex, &secondShape)) {
+        result.insert(QStringLiteral("valid"), false);
+        result.insert(QStringLiteral("error"), QStringLiteral("هندسه انتخاب‌شده برای اندازه‌گیری معتبر نیست."));
+        return result;
+    }
+
+    try {
+        BRepExtrema_DistShapeShape measurement(firstShape, secondShape);
+        measurement.Perform();
+        if (!measurement.IsDone() || measurement.NbSolution() < 1) {
+            result.insert(QStringLiteral("valid"), false);
+            result.insert(QStringLiteral("error"), QStringLiteral("محاسبه فاصله بین دو هندسه ناموفق بود."));
+            return result;
+        }
+
+        const Standard_Real distance = measurement.Value();
+        if (!std::isfinite(distance)) {
+            result.insert(QStringLiteral("valid"), false);
+            result.insert(QStringLiteral("error"), QStringLiteral("نتیجه اندازه‌گیری معتبر نیست."));
+            return result;
+        }
+
+        result.insert(QStringLiteral("valid"), true);
+        result.insert(QStringLiteral("distanceMm"), distance);
+        const gp_Pnt point1 = measurement.PointOnShape1(1);
+        const gp_Pnt point2 = measurement.PointOnShape2(1);
+        result.insert(QStringLiteral("point1X"), point1.X());
+        result.insert(QStringLiteral("point1Y"), point1.Y());
+        result.insert(QStringLiteral("point1Z"), point1.Z());
+        result.insert(QStringLiteral("point2X"), point2.X());
+        result.insert(QStringLiteral("point2Y"), point2.Y());
+        result.insert(QStringLiteral("point2Z"), point2.Z());
+    } catch (const Standard_Failure &) {
+        result.insert(QStringLiteral("valid"), false);
+        result.insert(QStringLiteral("error"), QStringLiteral("OCCT هنگام محاسبه فاصله خطا داد."));
+    }
+
+    return result;
+}
+
+
+QVariantMap StepImporter::circleInfoForEntity(const QString &type, int index) const
+{
+    QVariantMap result;
+    TopoDS_Shape shape;
+    if (index < 0) {
+        result.insert(QStringLiteral("valid"), false);
+        result.insert(QStringLiteral("error"), QStringLiteral("هندسه انتخاب‌شده معتبر نیست."));
+        return result;
+    }
+
+    if (type == QStringLiteral("edge") && index < m_edges.size())
+        shape = m_edges.at(index);
+    else if (type == QStringLiteral("face") && index < m_faces.size())
+        shape = m_faces.at(index);
+
+    if (shape.IsNull()) {
+        result.insert(QStringLiteral("valid"), false);
+        result.insert(QStringLiteral("error"), QStringLiteral("لبه یا وجه انتخاب‌شده پیدا نشد."));
+        return result;
+    }
+
+    try {
+        Standard_Real radius = 0.0;
+        gp_Pnt center;
+        bool foundCircle = false;
+        QString centerDescription = QStringLiteral("مرکز دایره");
+
+        if (type == QStringLiteral("edge")) {
+            BRepAdaptor_Curve curve(TopoDS::Edge(shape));
+            if (curve.GetType() == GeomAbs_Circle) {
+                const gp_Circ circle = curve.Circle();
+                radius = circle.Radius();
+                center = circle.Location();
+                foundCircle = true;
+            }
+        } else if (type == QStringLiteral("face")) {
+            const TopoDS_Face face = TopoDS::Face(shape);
+            // Prefer a circular boundary edge; for a circular planar face this
+            // gives the actual circle center rather than the face centroid.
+            for (TopExp_Explorer explorer(face, TopAbs_EDGE); explorer.More(); explorer.Next()) {
+                const TopoDS_Edge edge = TopoDS::Edge(explorer.Current());
+                BRepAdaptor_Curve curve(edge);
+                if (curve.GetType() == GeomAbs_Circle) {
+                    const gp_Circ circle = curve.Circle();
+                    if (!foundCircle || circle.Radius() > radius) {
+                        radius = circle.Radius();
+                        center = circle.Location();
+                        foundCircle = true;
+                    }
+                }
+            }
+
+            // A cylindrical face may have trimmed/non-circular boundaries.
+            // In that case report the cylinder axis origin as its center reference.
+            if (!foundCircle) {
+                BRepAdaptor_Surface surface(face, Standard_True);
+                if (surface.GetType() == GeomAbs_Cylinder) {
+                    const gp_Cylinder cylinder = surface.Cylinder();
+                    radius = cylinder.Radius();
+                    center = cylinder.Position().Location();
+                    centerDescription = QStringLiteral("مبدأ محور استوانه");
+                    foundCircle = true;
+                }
+            }
+        }
+
+        if (!foundCircle || !std::isfinite(radius) || radius <= 0.0) {
+            result.insert(QStringLiteral("valid"), false);
+            result.insert(QStringLiteral("error"),
+                          QStringLiteral("هندسه انتخاب‌شده دایره یا سطح استوانه‌ای قابل اندازه‌گیری نیست. یک لبه دایره‌ای یا وجه استوانه‌ای را انتخاب کن."));
+            return result;
+        }
+
+        result.insert(QStringLiteral("valid"), true);
+        result.insert(QStringLiteral("radiusMm"), radius);
+        result.insert(QStringLiteral("diameterMm"), radius * 2.0);
+        result.insert(QStringLiteral("centerX"), center.X());
+        result.insert(QStringLiteral("centerY"), center.Y());
+        result.insert(QStringLiteral("centerZ"), center.Z());
+        result.insert(QStringLiteral("centerDescription"), centerDescription);
+        result.insert(QStringLiteral("entityType"), type);
+    } catch (const Standard_Failure &) {
+        result.insert(QStringLiteral("valid"), false);
+        result.insert(QStringLiteral("error"), QStringLiteral("OCCT هنگام تشخیص دایره خطا داد."));
+    }
+
+    return result;
+}
+
+
+void StepImporter::setImmersiveMode(bool enabled) const
+{
+#ifdef Q_OS_ANDROID
+    {
+        QJniObject activity = QJniObject::callStaticObjectMethod(
+            "org/qtproject/qt/android/QtNative", "activity", "()Landroid/app/Activity;");
+        if (!activity.isValid())
+            return;
+        QJniObject androidWindow = activity.callObjectMethod(
+            "getWindow", "()Landroid/view/Window;");
+        if (!androidWindow.isValid())
+            return;
+        QJniObject decorView = androidWindow.callObjectMethod(
+            "getDecorView", "()Landroid/view/View;");
+        if (!decorView.isValid())
+            return;
+
+        // LAYOUT_STABLE | LAYOUT_HIDE_NAVIGATION | LAYOUT_FULLSCREEN |
+        // HIDE_NAVIGATION | FULLSCREEN | IMMERSIVE_STICKY
+        const jint immersiveFlags = 0x00000100 | 0x00000200 | 0x00000400
+                                    | 0x00000002 | 0x00000004 | 0x00001000;
+        decorView.callMethod<void>("setSystemUiVisibility", "(I)V",
+                                   enabled ? immersiveFlags : 0);
+        return;
+    }
+#else
+    Q_UNUSED(enabled);
+#endif
 }
 
 void StepImporter::clearModel()
