@@ -1,0 +1,75 @@
+name: Sauce Labs Device Availability Check
+
+on:
+  push:
+    branches:
+      - feature/restore-viewer-ui-safe-stage1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-xiaomi-13t:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check Xiaomi 13T availability in Sauce Labs EU Central 1
+        shell: bash
+        env:
+          SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
+          SAUCE_ACCESS_KEY: ${{ secrets.SAUCE_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          set +x
+          if [[ -z "$SAUCE_USERNAME" || -z "$SAUCE_ACCESS_KEY" ]]; then
+            echo "::error::Sauce Labs credentials are missing."
+            exit 1
+          fi
+
+          base="https://api.eu-central-1.saucelabs.com/v1/rdc"
+          catalog="$RUNNER_TEMP/sauce-device-catalog.json"
+          statuses="$RUNNER_TEMP/sauce-device-status.json"
+
+          catalog_code="$(curl --silent --show-error --location \
+            --user "$SAUCE_USERNAME:$SAUCE_ACCESS_KEY" \
+            --output "$catalog" --write-out "%{http_code}" \
+            "$base/devices")"
+          echo "Device catalog HTTP status: $catalog_code"
+          [[ "$catalog_code" == "200" ]] || { echo "::error::Could not read Sauce Labs device catalog."; exit 1; }
+
+          status_code="$(curl --silent --show-error --location \
+            --user "$SAUCE_USERNAME:$SAUCE_ACCESS_KEY" \
+            --output "$statuses" --write-out "%{http_code}" \
+            "$base/devices/status")"
+          echo "Device status HTTP status: $status_code"
+          [[ "$status_code" == "200" ]] || { echo "::error::Could not read Sauce Labs device statuses."; exit 1; }
+
+          python3 - "$catalog" "$statuses" <<'PY'
+          import json, re, sys
+          catalog = json.load(open(sys.argv[1]))
+          status_data = json.load(open(sys.argv[2]))
+          statuses = status_data.get("devices", []) if isinstance(status_data, dict) else status_data
+          state_by_id = {d.get("descriptor"): d.get("state", "UNKNOWN") for d in statuses if isinstance(d, dict)}
+          matches = []
+          for device in catalog if isinstance(catalog, list) else []:
+              if not isinstance(device, dict):
+                  continue
+              identity = " ".join(str(device.get(k, "")) for k in ("id", "name", "modelNumber", "manufacturer"))
+              if re.search(r"xiaomi.*13\s?T|13\s?T.*xiaomi", identity, re.I):
+                  device_id = device.get("id", "unknown")
+                  state = state_by_id.get(device_id, "NOT_RETURNED_BY_STATUS_API")
+                  matches.append((device_id, device.get("name", ""), device.get("osVersion", ""), state))
+          if not matches:
+              print("XIAOMI_13T_FOUND=false")
+              print("No Xiaomi 13T model is listed in the EU Central 1 device catalog.")
+              sys.exit(2)
+          for device_id, name, os_version, state in matches:
+              print(f"DEVICE={device_id} | {name} | OS={os_version} | STATE={state}")
+          available = [item for item in matches if item[3] == "AVAILABLE"]
+          print("XIAOMI_13T_FOUND=true")
+          print(f"XIAOMI_13T_AVAILABLE_COUNT={len(available)}")
+          if not available:
+              print("No matching Xiaomi 13T device is currently AVAILABLE.")
+              sys.exit(3)
+          PY
