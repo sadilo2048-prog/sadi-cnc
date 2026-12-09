@@ -36,6 +36,12 @@ set_target_properties(sadi-cnc PROPERTIES
 )
 
 if(ANDROID)
+    # NDK r27 defaults to 4 KB ELF alignment; make this target 16 KB-ready.
+    target_link_options(sadi-cnc PRIVATE
+        "-Wl,-z,max-page-size=16384"
+        "-Wl,-z,common-page-size=16384"
+    )
+
     set_property(TARGET sadi-cnc PROPERTY
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
     )
