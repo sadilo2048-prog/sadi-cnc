@@ -83,7 +83,7 @@ jobs:
               "sauce:options": {
                   "name": "Sadi CNC - Android launch smoke test",
                   "build": "Sadi CNC GitHub Actions",
-                  "appiumVersion": "appium2-2025-09"
+                  "appiumVersion": "2.11.0"
               }
           }
 
