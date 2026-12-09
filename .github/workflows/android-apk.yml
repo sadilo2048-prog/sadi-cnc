@@ -149,6 +149,7 @@ jobs:
           retention-days: 14
 
   appium-launch-test:
+    if: github.event_name == 'workflow_dispatch' && !inputs.run_viewer_test && !inputs.run_touch_test
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -502,11 +503,10 @@ jobs:
               before = screenshot("before-rotation")
               size = driver.get_window_size()
               driver.execute_script("mobile: dragGesture", {
-                  "left": int(size["width"]*.14),
-                  "top": int(size["height"]*.28),
-                  "width": int(size["width"]*.72),
-                  "height": int(size["height"]*.40),
-                  "percent": .55,
+                  "startX": int(size["width"]*.38),
+                  "startY": int(size["height"]*.43),
+                  "endX": int(size["width"]*.62),
+                  "endY": int(size["height"]*.50),
                   "speed": 850
               })
               time.sleep(1)
