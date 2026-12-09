@@ -1,0 +1,80 @@
+name: Sauce Labs EU Connection Test
+
+on:
+  push:
+    branches:
+      - feature/restore-viewer-ui-safe-stage1
+    paths:
+      - .github/workflows/sauce-labs-connection-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-sauce-access:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify Sauce Labs secrets are configured
+        shell: bash
+        env:
+          SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
+          SAUCE_ACCESS_KEY: ${{ secrets.SAUCE_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SAUCE_USERNAME" || -z "$SAUCE_ACCESS_KEY" ]]; then
+            echo "::error::SAUCE_USERNAME or SAUCE_ACCESS_KEY is missing in GitHub Actions secrets."
+            exit 1
+          fi
+          echo "Both Sauce Labs secrets are present (values are hidden)."
+
+      - name: Check EU Central 1 Real Device API access
+        shell: bash
+        env:
+          SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
+          SAUCE_ACCESS_KEY: ${{ secrets.SAUCE_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          set +x
+          response_file="$RUNNER_TEMP/sauce-devices.json"
+          http_code="$(curl --silent --show-error \
+            --user "$SAUCE_USERNAME:$SAUCE_ACCESS_KEY" \
+            --output "$response_file" \
+            --write-out "%{http_code}" \
+            "https://api.eu-central-1.saucelabs.com/rdc/v2/devices/status")"
+          echo "Sauce Labs EU Central 1 API HTTP status: $http_code"
+          if [[ "$http_code" != "200" ]]; then
+            echo "::error::Sauce Labs API access failed. Check the region-specific credentials and EU Central 1 entitlement."
+            if [[ -s "$response_file" ]]; then
+              python3 - "$response_file" <<'PY'
+          import json, sys
+          try:
+              data = json.load(open(sys.argv[1]))
+              if isinstance(data, dict):
+                  for key in ("message", "error", "detail", "status"):
+                      if key in data:
+                          print(f"{key}: {data[key]}")
+          except Exception:
+              pass
+          PY
+            fi
+            exit 1
+          fi
+          python3 - "$response_file" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1]))
+          devices = data if isinstance(data, list) else data.get("devices", data.get("data", []))
+          if isinstance(devices, dict):
+              devices = list(devices.values())
+          if not isinstance(devices, list):
+              raise SystemExit("API authenticated, but the device-list response format was unexpected.")
+          android = [d for d in devices if "android" in str(d.get("platform", d.get("os", ""))).lower()]
+          print(f"API authentication: successful")
+          print(f"Devices returned: {len(devices)}")
+          print(f"Android devices returned: {len(android)}")
+          for device in android[:8]:
+              name = device.get("deviceName") or device.get("name") or device.get("descriptor") or "Android device"
+              status = device.get("status") or device.get("state") or "status not supplied"
+              print(f"- {name}: {status}")
+          PY
