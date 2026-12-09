@@ -1053,11 +1053,12 @@ ApplicationWindow {
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: (selectedEdgeInfo.edgeNumber ? 154 : selectedFaceInfo.faceNumber ? 108 : 50) + (measurementMode ? 42 : 0)
+                Layout.preferredHeight: selectionDetailsColumn.implicitHeight + 20
                 radius: 12
                 color: "#171D24"
                 border.color: selectedEdgeInfo.edgeNumber || selectedFaceInfo.faceNumber ? window.gold : window.line
                 ColumnLayout {
+                    id: selectionDetailsColumn
                     anchors.fill: parent
                     anchors.margins: 10
                     spacing: 4
@@ -1074,38 +1075,57 @@ ApplicationWindow {
                     }
                     Text {
                         visible: !!selectedEdgeInfo.edgeNumber
+                        Layout.fillWidth: true
                         text: "مرکز: X " + Number(selectedEdgeInfo.centerX).toFixed(2) + "  Y " + Number(selectedEdgeInfo.centerY).toFixed(2) + "  Z " + Number(selectedEdgeInfo.centerZ).toFixed(2) + " mm"
                         color: window.muted; font.pixelSize: 10
+                        wrapMode: Text.Wrap
                     }
                     Text {
                         visible: !!selectedFaceInfo.faceNumber
+                        Layout.fillWidth: true
                         text: selectedFaceInfo.surfaceType + "  |  مساحت: " + Number(selectedFaceInfo.area).toFixed(3) + " mm²"
                         color: "#E6E9EC"; font.pixelSize: 11
+                        wrapMode: Text.Wrap
                     }
                     Text {
                         visible: !!selectedFaceInfo.faceNumber
+                        Layout.fillWidth: true
                         text: "مرکز: X " + Number(selectedFaceInfo.centerX).toFixed(2) + "  Y " + Number(selectedFaceInfo.centerY).toFixed(2) + "  Z " + Number(selectedFaceInfo.centerZ).toFixed(2) + " mm"
                         color: window.muted; font.pixelSize: 10
-                    }
-                    Text {
-                        visible: window.measurementMode
-                        Layout.fillWidth: true
-                        text: window.measurementStatus.length > 0
-                              ? window.measurementStatus
-                              : window.measurementStart.valid
-                                ? "هندسه اول ثبت شده؛ هندسه دوم را انتخاب کن."
-                                : "برای شروع، یک وجه یا لبه را انتخاب کن."
-                        color: window.measurementResult.length > 0 ? "#B8D7BD" : window.gold
-                        font.pixelSize: 10
                         wrapMode: Text.Wrap
                     }
                     Text {
                         visible: !selectedEdgeInfo.edgeNumber && !selectedFaceInfo.faceNumber && !window.measurementMode
+                        Layout.fillWidth: true
                         text: window.selectionHint.length > 0 ? window.selectionHint
                               : window.edgeSelectionMode ? "حالت انتخاب لبه فعال است؛ روی خط مرزی مدل ضربه بزن."
                               : "حالت انتخاب وجه فعال است؛ روی سطح مدل ضربه بزن."
                         color: window.muted; font.pixelSize: 10
+                        wrapMode: Text.Wrap
                     }
+                }
+            }
+
+            Rectangle {
+                visible: window.measurementMode
+                Layout.fillWidth: true
+                Layout.preferredHeight: measurementStatusLabel.implicitHeight + 20
+                radius: 12
+                color: "#202A25"
+                border.color: window.gold
+                Text {
+                    id: measurementStatusLabel
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    text: window.measurementStatus.length > 0
+                          ? window.measurementStatus
+                          : window.measurementStart.valid
+                            ? "هندسه اول ثبت شده؛ هندسه دوم را انتخاب کن."
+                            : "برای شروع، یک وجه یا لبه را انتخاب کن."
+                    color: window.measurementResult.length > 0 ? "#B8D7BD" : window.gold
+                    font.pixelSize: 11
+                    wrapMode: Text.Wrap
+                    verticalAlignment: Text.AlignVCenter
                 }
             }
 
