@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - feature/restore-viewer-ui-safe-stage1
-    paths:
-      - .github/workflows/sauce-labs-connection-test.yml
   workflow_dispatch:
 
 permissions:
