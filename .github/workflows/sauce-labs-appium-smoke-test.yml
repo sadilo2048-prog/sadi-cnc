@@ -103,7 +103,7 @@ jobs:
 
               # Android 17 may show a first-run 16 KB ELF alignment warning.
               # Dismiss only this OS dialog so the app's own controls can be tested.
-              for button_id in ("android:id/button1", "android:id/button2"):
+              for button_id in ("android:id/button2",):
                   try:
                       driver.find_element(AppiumBy.ID, button_id).click()
                       print("ANDROID_COMPATIBILITY_WARNING_DISMISSED=" + button_id)
@@ -115,7 +115,7 @@ jobs:
               current_package = driver.current_package
               print("PACKAGE_AFTER_COMPATIBILITY_DIALOG=" + str(current_package))
               if current_package != "org.sadi.cnc":
-                  driver.activate_app("org.sadi.cnc")
+                  driver.start_activity("org.sadi.cnc", "org.qtproject.qt.android.bindings.QtActivity")
                   time.sleep(8)
               current_package = driver.current_package
               print("APP_FOREGROUND_PACKAGE=" + str(current_package))
