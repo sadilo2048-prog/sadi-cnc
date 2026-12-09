@@ -15,6 +15,11 @@ on:
         required: false
         type: boolean
         default: false
+      run_touch_test:
+        description: Test 3D rotation, zoom buttons, pan buttons and relaunch
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -387,5 +392,192 @@ jobs:
         with:
           name: sadi-cnc-16kb-viewer-evidence
           path: viewer-test-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+
+  appium-touch-regression:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_touch_test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download validated 16 KB APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p app-artifact
+          gh run download 48420101227 --name sadi-cnc-android-arm64-16kb --dir app-artifact
+          APK_PATH="$(find app-artifact -type f -name '*.apk' -print -quit)"
+          test -n "$APK_PATH"
+          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
+      - name: Upload APK to Sauce Labs EU storage
+        shell: bash
+        env:
+          SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
+          SAUCE_ACCESS_KEY: ${{ secrets.SAUCE_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          set +x
+          curl --fail --silent --show-error --location \
+            --user "$SAUCE_USERNAME:$SAUCE_ACCESS_KEY" \
+            --request POST "https://api.eu-central-1.saucelabs.com/v1/storage/upload" \
+            --form "payload=@$APK_PATH" \
+            --form "name=sadi-cnc-touch-16kb.apk" \
+            --output sauce-upload-response.json
+          jq -e '.item.id // .id // .' sauce-upload-response.json >/dev/null
+      - name: Install Appium client
+        run: python3 -m pip install --disable-pip-version-check "Appium-Python-Client>=4,<6" Pillow
+      - name: Test viewer rotation, zoom, pan and relaunch
+        shell: bash
+        env:
+          SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
+          SAUCE_ACCESS_KEY: ${{ secrets.SAUCE_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          set +x
+          python3 - <<'PY'
+          import os, sys, time
+          from pathlib import Path
+          from PIL import Image, ImageChops
+          from appium import webdriver
+          from appium.webdriver.common.appiumby import AppiumBy
+          from appium.options.android import UiAutomator2Options
+
+          username = os.environ["SAUCE_USERNAME"]
+          access_key = os.environ["SAUCE_ACCESS_KEY"]
+          server = f"https://{username}:{access_key}@ondemand.eu-central-1.saucelabs.com/wd/hub"
+          caps = {
+              "platformName": "Android",
+              "appium:automationName": "UiAutomator2",
+              "appium:deviceName": "Google Pixel 9a ps16k Emulator",
+              "appium:platformVersion": "17.0",
+              "appium:app": "storage:filename=sadi-cnc-touch-16kb.apk",
+              "appium:newCommandTimeout": 120,
+              "sauce:options": {
+                  "name": "Sadi CNC - 16 KB viewer touch regression",
+                  "build": "Sadi CNC 16 KB UI validation",
+                  "appiumVersion": "2.11.0",
+                  "videoUploadOnPass": True,
+                  "videoUploadOnFail": True
+              }
+          }
+          driver = None
+          evidence = Path("touch-regression-evidence")
+          evidence.mkdir(exist_ok=True)
+
+          def screenshot(name):
+              path = evidence / (name + ".png")
+              driver.get_screenshot_as_file(str(path))
+              return path
+
+          def changed(a, b):
+              first = Image.open(a).convert("RGB")
+              second = Image.open(b).convert("RGB")
+              if first.size != second.size:
+                  second = second.resize(first.size)
+              w, h = first.size
+              crop = (int(w*.08), int(h*.24), int(w*.92), int(h*.72))
+              diff = ImageChops.difference(first.crop(crop), second.crop(crop))
+              return sum(1 for px in diff.getdata() if max(px) > 20) / (diff.width * diff.height)
+
+          try:
+              driver = webdriver.Remote(command_executor=server, options=UiAutomator2Options().load_capabilities(caps))
+              print("APPIUM_SESSION_CREATED=true")
+              print("SAUCE_SESSION_ID=" + str(driver.session_id))
+              print("SAUCE_SESSION_URL=https://app.eu-central-1.saucelabs.com/tests/" + str(driver.session_id))
+              time.sleep(8)
+              if driver.current_package != "org.sadi.cnc":
+                  raise RuntimeError("App not in foreground: " + str(driver.current_package))
+
+              driver.find_element(AppiumBy.ACCESSIBILITY_ID, "بازکردن نمایشگر سه‌بعدی").click()
+              time.sleep(3)
+              source = driver.page_source or ""
+              if "بازنشانی نما" not in source:
+                  raise RuntimeError("3D viewer did not open.")
+              screenshot("viewer-initial")
+
+              # Rotate the model using the documented one-finger drag interaction.
+              before = screenshot("before-rotation")
+              size = driver.get_window_size()
+              driver.execute_script("mobile: dragGesture", {
+                  "left": int(size["width"]*.14),
+                  "top": int(size["height"]*.28),
+                  "width": int(size["width"]*.72),
+                  "height": int(size["height"]*.40),
+                  "percent": .55,
+                  "speed": 850
+              })
+              time.sleep(1)
+              rotation_change = changed(before, screenshot("after-rotation"))
+              if rotation_change < .001:
+                  raise RuntimeError("Dragging on the model did not visibly change the 3D view.")
+              print(f"MODEL_DRAG_VISUAL_CHANGE={rotation_change:.5f}")
+
+              # Verify the explicit zoom-in button updates the displayed scale.
+              driver.find_element(AppiumBy.ACCESSIBILITY_ID, "+").click()
+              time.sleep(1)
+              zoom_source = driver.page_source or ""
+              screenshot("after-zoom-in")
+              if "115%" not in zoom_source:
+                  raise RuntimeError("Zoom-in button did not update scale to 115%.")
+              driver.find_element(AppiumBy.ACCESSIBILITY_ID, "−").click()
+              time.sleep(1)
+              zoom_source = driver.page_source or ""
+              if "100%" not in zoom_source:
+                  raise RuntimeError("Zoom-out button did not restore scale to 100%.")
+              print("ZOOM_BUTTONS=PASSED")
+
+              # Verify panning controls and reset control are clickable.
+              driver.find_element(AppiumBy.ACCESSIBILITY_ID, "→").click()
+              driver.find_element(AppiumBy.ACCESSIBILITY_ID, "←").click()
+              driver.find_element(AppiumBy.ACCESSIBILITY_ID, "بازنشانی نما").click()
+              time.sleep(1)
+              screenshot("after-pan-and-reset")
+              print("PAN_AND_RESET_BUTTONS=PASSED")
+
+              driver.find_element(AppiumBy.ACCESSIBILITY_ID, "Close").click()
+              time.sleep(1)
+              if "بازکردن نمایشگر سه‌بعدی" not in (driver.page_source or ""):
+                  raise RuntimeError("Closing the viewer did not return to the main screen.")
+              driver.terminate_app("org.sadi.cnc")
+              time.sleep(2)
+              driver.activate_app("org.sadi.cnc")
+              time.sleep(6)
+              if driver.current_package != "org.sadi.cnc":
+                  raise RuntimeError("App did not return to foreground after relaunch.")
+              screenshot("after-relaunch")
+              (evidence / "report.txt").write_text(
+                  f"Rotation screenshot difference: {rotation_change:.5f}\n"
+                  "Zoom in/out buttons: passed\nPan and reset buttons: passed\n"
+                  "Viewer close and app relaunch: passed\n", encoding="utf-8"
+              )
+              print("TOUCH_REGRESSION=PASSED")
+          except Exception as exc:
+              print("TOUCH_REGRESSION_FAILED=" + type(exc).__name__ + ": " + str(exc))
+              try:
+                  if driver is not None:
+                      (evidence / "failure.xml").write_text(driver.page_source or "", encoding="utf-8")
+                      driver.get_screenshot_as_file(str(evidence / "failure-screen.png"))
+                      logs = driver.get_log("logcat")
+                      (evidence / "logcat.txt").write_text("\n".join(str(x) for x in logs), encoding="utf-8")
+              except Exception as evidence_error:
+                  print("EVIDENCE_WARNING=" + type(evidence_error).__name__)
+              sys.exit(1)
+          finally:
+              if driver is not None:
+                  try:
+                      driver.quit()
+                      print("APPIUM_SESSION_CLOSED=true")
+                  except Exception as exc:
+                      print("APPIUM_SESSION_CLEANUP_WARNING=" + type(exc).__name__)
+          PY
+      - name: Upload touch-regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sadi-cnc-16kb-touch-evidence
+          path: touch-regression-evidence/
           if-no-files-found: warn
           retention-days: 14
