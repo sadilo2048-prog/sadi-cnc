@@ -1,0 +1,27 @@
+name: Runner Diagnostic
+
+on:
+  push:
+    branches:
+      - feature/restore-viewer-ui-safe-stage1
+    paths:
+      - .github/workflows/runner-diagnostic.yml
+
+permissions:
+  contents: read
+
+jobs:
+  runner-diagnostic:
+    name: Verify GitHub-hosted runner allocation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm runner started
+        run: |
+          echo "RUNNER_DIAGNOSTIC_STARTED=true"
+          echo "RUNNER_OS=$RUNNER_OS"
+          echo "RUNNER_ARCH=$RUNNER_ARCH"
+          echo "GITHUB_REF=$GITHUB_REF"
+          echo "GITHUB_SHA=$GITHUB_SHA"
+      - name: Complete diagnostic
+        run: echo "RUNNER_DIAGNOSTIC_PASSED=true"
