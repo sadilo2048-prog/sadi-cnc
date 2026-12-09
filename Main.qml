@@ -723,6 +723,33 @@ ApplicationWindow {
                 }
             }
 
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Button {
+                    Layout.fillWidth: true
+                    implicitHeight: 48
+                    text: window.measurementMode ? "✓ اندازه‌گیری فعال" : "اندازه‌گیری فاصله"
+                    highlighted: window.measurementMode
+                    onClicked: {
+                        window.measurementMode = !window.measurementMode
+                        window.resetMeasurement()
+                        window.selectionHint = ""
+                        if (window.measurementMode)
+                            window.measurementStatus = "نوع انتخاب را مشخص کن؛ سپس دو وجه یا لبه را یکی‌یکی انتخاب کن."
+                    }
+                }
+                Button {
+                    Layout.fillWidth: true
+                    implicitHeight: 48
+                    text: "پاک‌کردن اندازه"
+                    enabled: window.measurementMode || window.measurementResult.length > 0
+                    onClicked: window.resetMeasurement()
+                }
+            }
+
             Button {
                 text: "عیب‌یابی و تعمیر انتخاب لبه"
                 Layout.fillWidth: true
@@ -1119,31 +1146,6 @@ ApplicationWindow {
                 }
             }
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                Button {
-                    Layout.fillWidth: true
-                    implicitHeight: 40
-                    text: window.measurementMode ? "✓ اندازه‌گیری فعال" : "اندازه‌گیری فاصله"
-                    highlighted: window.measurementMode
-                    onClicked: {
-                        window.measurementMode = !window.measurementMode
-                        window.resetMeasurement()
-                        window.selectionHint = ""
-                        if (window.measurementMode)
-                            window.measurementStatus = "نوع انتخاب را مشخص کن؛ سپس دو وجه یا لبه را یکی‌یکی انتخاب کن."
-                    }
-                }
-                Button {
-                    Layout.fillWidth: true
-                    implicitHeight: 40
-                    text: "پاک‌کردن اندازه"
-                    enabled: window.measurementMode || window.measurementResult.length > 0
-                    onClicked: window.resetMeasurement()
-                }
-            }
 
             RowLayout {
                 Layout.fillWidth: true
