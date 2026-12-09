@@ -31,6 +31,70 @@ ApplicationWindow {
     property string measurementResult: ""
     property string selectionHint: ""
     property string edgeDiagnosticReport: ""
+    property var viewUndoStack: []
+    property var viewRedoStack: []
+
+    function captureViewState() {
+        return {
+            rotationX: meshView.rotationX,
+            rotationY: meshView.rotationY,
+            zoomFactor: meshView.zoomFactor,
+            panX: meshView.panX,
+            panY: meshView.panY
+        }
+    }
+
+    function sameViewState(a, b) {
+        return a && b && a.rotationX === b.rotationX && a.rotationY === b.rotationY
+                && a.zoomFactor === b.zoomFactor && a.panX === b.panX && a.panY === b.panY
+    }
+
+    function recordViewUndo() {
+        const state = captureViewState()
+        const stack = viewUndoStack.slice()
+        if (stack.length > 0 && sameViewState(stack[stack.length - 1], state))
+            return
+        stack.push(state)
+        if (stack.length > 60)
+            stack.shift()
+        viewUndoStack = stack
+        viewRedoStack = []
+    }
+
+    function undoView() {
+        if (viewUndoStack.length === 0)
+            return
+        const current = captureViewState()
+        const undo = viewUndoStack.slice()
+        const previous = undo.pop()
+        const redo = viewRedoStack.slice()
+        redo.push(current)
+        viewUndoStack = undo
+        viewRedoStack = redo
+        meshView.rotationX = previous.rotationX
+        meshView.rotationY = previous.rotationY
+        meshView.zoomFactor = previous.zoomFactor
+        meshView.panX = previous.panX
+        meshView.panY = previous.panY
+    }
+
+    function redoView() {
+        if (viewRedoStack.length === 0)
+            return
+        const current = captureViewState()
+        const redo = viewRedoStack.slice()
+        const next = redo.pop()
+        const undo = viewUndoStack.slice()
+        undo.push(current)
+        viewRedoStack = redo
+        viewUndoStack = undo
+        meshView.rotationX = next.rotationX
+        meshView.rotationY = next.rotationY
+        meshView.zoomFactor = next.zoomFactor
+        meshView.panX = next.panX
+        meshView.panY = next.panY
+    }
+
 
     function runEdgeDiagnostics() {
         const snapshot = meshView.diagnosticSnapshot()
@@ -226,69 +290,6 @@ ApplicationWindow {
         context: Qt.ApplicationShortcut
         enabled: viewerDialog.visible
         onActivated: window.leaveViewer()
-    }
-
-    header: Rectangle {
-        color: "#151A20"
-        height: 76
-        border.color: window.line
-        border.width: 1
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 20
-            anchors.rightMargin: 20
-            spacing: 12
-
-            Rectangle {
-                width: 42
-                height: 42
-                radius: 12
-                color: "#29251E"
-                border.color: window.gold
-                border.width: 1
-                Text {
-                    anchors.centerIn: parent
-                    text: "S"
-                    color: window.gold
-                    font.pixelSize: 24
-                    font.bold: true
-                }
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 2
-                Text {
-                    text: "SADI CNC"
-                    color: "#F2F3F4"
-                    font.pixelSize: 17
-                    font.bold: true
-                    font.letterSpacing: 1.5
-                }
-                Text {
-                    text: "PROFESSIONAL  •  ANDROID"
-                    color: window.muted
-                    font.pixelSize: 9
-                    font.letterSpacing: 1.2
-                }
-            }
-
-            Rectangle {
-                radius: 8
-                color: "#222A25"
-                border.color: "#435A49"
-                implicitWidth: statusLabel.implicitWidth + 18
-                implicitHeight: 28
-                Text {
-                    id: statusLabel
-                    anchors.centerIn: parent
-                    text: "نسخه ۰٫۲"
-                    color: "#A8C9AE"
-                    font.pixelSize: 11
-                }
-            }
-        }
     }
 
     ScrollView {
@@ -1009,6 +1010,83 @@ ApplicationWindow {
                     anchors.margins: 1
                 }
 
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.margins: 10
+                    z: 5
+                    radius: 9
+                    color: "#CC171D24"
+                    border.color: "#806D5938"
+                    width: brandLabel.implicitWidth + 18
+                    height: 30
+                    Text {
+                        id: brandLabel
+                        anchors.centerIn: parent
+                        text: "SADI CNC  •  نسخه ۰٫۲"
+                        color: "#E6C98F"
+                        font.pixelSize: 10
+                        font.bold: true
+                        letterSpacing: 0.4
+                    }
+                }
+
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 12
+                    z: 6
+                    radius: 22
+                    color: "#CC171D24"
+                    border.color: "#806D5938"
+                    width: 48
+                    height: 104
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 6
+                        Button {
+                            width: 38
+                            height: 38
+                            text: "↶"
+                            font.pixelSize: 25
+                            enabled: window.viewUndoStack.length > 0
+                            onClicked: window.undoView()
+                            background: Rectangle {
+                                radius: 19
+                                color: parent.enabled ? "#3A3025" : "#252B31"
+                                border.color: parent.enabled ? window.gold : "#414951"
+                            }
+                            contentItem: Text {
+                                text: parent.text
+                                color: parent.enabled ? "#F0D8AD" : "#77818B"
+                                font.pixelSize: 24
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                        Button {
+                            width: 38
+                            height: 38
+                            text: "↷"
+                            font.pixelSize: 25
+                            enabled: window.viewRedoStack.length > 0
+                            onClicked: window.redoView()
+                            background: Rectangle {
+                                radius: 19
+                                color: parent.enabled ? "#3A3025" : "#252B31"
+                                border.color: parent.enabled ? window.gold : "#414951"
+                            }
+                            contentItem: Text {
+                                text: parent.text
+                                color: parent.enabled ? "#F0D8AD" : "#77818B"
+                                font.pixelSize: 24
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                    }
+                }
+
                 // TapHandler keeps single-touch picking passive so a second
                 // finger can be promoted to a pinch gesture.
                 TapHandler {
@@ -1057,6 +1135,7 @@ ApplicationWindow {
 
                     onActiveChanged: {
                         if (active) {
+                            window.recordViewUndo()
                             startRotationX = meshView.rotationX
                             startRotationY = meshView.rotationY
                         }
@@ -1111,6 +1190,7 @@ ApplicationWindow {
 
                     onActiveChanged: {
                         if (active) {
+                            window.recordViewUndo()
                             baseZoom = meshView.zoomFactor
                             basePanX = meshView.panX
                             basePanY = meshView.panY
@@ -1250,7 +1330,7 @@ ApplicationWindow {
                     text: "−"
                     Layout.fillWidth: true
                     implicitHeight: 42
-                    onClicked: meshView.zoomFactor = Math.max(0.45, meshView.zoomFactor - 0.15)
+                    onClicked: { window.recordViewUndo(); meshView.zoomFactor = Math.max(0.45, meshView.zoomFactor - 0.15) }
                 }
                 Text {
                     text: Math.round(meshView.zoomFactor * 100) + "%"
@@ -1263,13 +1343,13 @@ ApplicationWindow {
                     text: "+"
                     Layout.fillWidth: true
                     implicitHeight: 42
-                    onClicked: meshView.zoomFactor = Math.min(3.2, meshView.zoomFactor + 0.15)
+                    onClicked: { window.recordViewUndo(); meshView.zoomFactor = Math.min(3.2, meshView.zoomFactor + 0.15) }
                 }
                 Button {
                     text: "نمایش کامل مدل"
                     Layout.fillWidth: true
                     implicitHeight: 42
-                    onClicked: meshView.resetView()
+                    onClicked: { window.recordViewUndo(); meshView.resetView() }
                 }
             }
 
@@ -1280,25 +1360,25 @@ ApplicationWindow {
                     text: "←"
                     Layout.fillWidth: true
                     implicitHeight: 40
-                    onClicked: meshView.panX -= 24
+                    onClicked: { window.recordViewUndo(); meshView.panX -= 24 }
                 }
                 Button {
                     text: "↑"
                     Layout.fillWidth: true
                     implicitHeight: 40
-                    onClicked: meshView.panY -= 24
+                    onClicked: { window.recordViewUndo(); meshView.panY -= 24 }
                 }
                 Button {
                     text: "↓"
                     Layout.fillWidth: true
                     implicitHeight: 40
-                    onClicked: meshView.panY += 24
+                    onClicked: { window.recordViewUndo(); meshView.panY += 24 }
                 }
                 Button {
                     text: "→"
                     Layout.fillWidth: true
                     implicitHeight: 40
-                    onClicked: meshView.panX += 24
+                    onClicked: { window.recordViewUndo(); meshView.panX += 24 }
                 }
             }
 
