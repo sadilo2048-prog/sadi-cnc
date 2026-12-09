@@ -54,7 +54,7 @@ jobs:
           echo "APK artifact located successfully."
 
       - name: Install Appium client
-        run: python3 -m pip install --disable-pip-version-check "Appium-Python-Client>=4,<6"
+        run: python3 -m pip install --disable-pip-version-check "Appium-Python-Client>=4,<6" Pillow
 
       - name: Launch Sadi CNC on Sauce Labs Android device
         shell: bash
@@ -66,7 +66,10 @@ jobs:
           set +x
           python3 - <<'PY'
           import os, sys, time
+          from pathlib import Path
+          from PIL import Image, ImageChops
           from appium import webdriver
+          from appium.webdriver.common.appiumby import AppiumBy
           from appium.options.android import UiAutomator2Options
 
           username = os.environ["SAUCE_USERNAME"]
@@ -100,6 +103,82 @@ jobs:
               print("PAGE_SOURCE_AVAILABLE=" + str(bool(source)))
               if not source.strip():
                   raise RuntimeError("The app session started, but the UI hierarchy was empty.")
+
+              evidence = Path("touch-test-artifacts")
+              evidence.mkdir(exist_ok=True)
+              (evidence / "main.xml").write_text(source, encoding="utf-8")
+              try:
+                  driver.find_element(AppiumBy.XPATH, "//*[contains(@text,'بازکردن نمایشگر سه‌بعدی')]").click()
+                  print("VIEWER_OPENED_BY_TEXT=true")
+              except Exception:
+                  size = driver.get_window_size()
+                  driver.execute_script("mobile: clickGesture", {"x": size["width"]//2, "y": int(size["height"]*0.42)})
+                  print("VIEWER_OPENED_BY_COORDINATE=true")
+              time.sleep(4)
+              viewer = driver.page_source or ""
+              (evidence / "viewer.xml").write_text(viewer, encoding="utf-8")
+              if not any(x in viewer for x in ("بازگشت به منوی اصلی", "واردکردن فایل STEP", "اندازه‌گیری فاصله")):
+                  raise RuntimeError("The 3D viewer could not be verified; touch tests stopped.")
+
+              def shot(name):
+                  p = evidence / (name + ".png")
+                  driver.get_screenshot_as_file(str(p))
+                  return p
+
+              def changed(a, b):
+                  im1, im2 = Image.open(a).convert("RGB"), Image.open(b).convert("RGB")
+                  if im1.size != im2.size: im2 = im2.resize(im1.size)
+                  w, h = im1.size
+                  crop = (int(w*.04), int(h*.30), int(w*.96), int(h*.73))
+                  diff = ImageChops.difference(im1.crop(crop), im2.crop(crop))
+                  return sum(1 for px in diff.getdata() if max(px) > 20) / (diff.width*diff.height)
+
+              size = driver.get_window_size()
+              w, h = size["width"], size["height"]
+              driver.execute_script("mobile: clickGesture", {"x": w//2, "y": h//2})
+              print("VIEWPORT_TAP_SENT=true")
+
+              before = shot("before-drag")
+              driver.execute_script("mobile: dragGesture", {
+                  "left": int(w*.20), "top": int(h*.40), "width": int(w*.60),
+                  "height": int(h*.18), "percent": .65, "speed": 1000
+              })
+              time.sleep(1)
+              drag = changed(before, shot("after-drag"))
+              print("DRAG_CHANGED_RATIO=" + str(round(drag, 6)))
+              if drag < .001: raise RuntimeError("One-finger drag did not visibly change the 3D viewport.")
+              print("ONE_FINGER_DRAG_RESPONSIVE=true")
+
+              before = shot("before-pinch-open")
+              driver.execute_script("mobile: pinchOpenGesture", {
+                  "left": int(w*.20), "top": int(h*.34), "width": int(w*.60),
+                  "height": int(h*.34), "percent": .65, "speed": 500
+              })
+              time.sleep(1)
+              pinch_open = changed(before, shot("after-pinch-open"))
+              print("PINCH_OPEN_CHANGED_RATIO=" + str(round(pinch_open, 6)))
+              if pinch_open < .001: raise RuntimeError("Two-finger pinch-open did not visibly change the viewport.")
+              print("PINCH_OPEN_RESPONSIVE=true")
+
+              before = shot("before-pinch-close")
+              driver.execute_script("mobile: pinchCloseGesture", {
+                  "left": int(w*.20), "top": int(h*.34), "width": int(w*.60),
+                  "height": int(h*.34), "percent": .65, "speed": 500
+              })
+              time.sleep(1)
+              pinch_close = changed(before, shot("after-pinch-close"))
+              print("PINCH_CLOSE_CHANGED_RATIO=" + str(round(pinch_close, 6)))
+              if pinch_close < .001: raise RuntimeError("Two-finger pinch-close did not visibly change the viewport.")
+              print("PINCH_CLOSE_RESPONSIVE=true")
+              (evidence / "report.txt").write_text(
+                  "Sadi CNC touch regression test\\n"
+                  "One-finger drag changed viewport: " + str(round(drag, 6)) + "\\n"
+                  "Pinch open changed viewport: " + str(round(pinch_open, 6)) + "\\n"
+                  "Pinch close changed viewport: " + str(round(pinch_close, 6)) + "\\n"
+                  "Screenshot-diff verifies visible response, not physical-device latency.",
+                  encoding="utf-8"
+              )
+              print("TOUCH_GESTURE_REGRESSION_TEST=PASSED")
           except Exception as exc:
               print("APPIUM_SMOKE_TEST_FAILED=" + type(exc).__name__ + ": " + str(exc))
               sys.exit(1)
@@ -111,3 +190,12 @@ jobs:
                   except Exception as exc:
                       print("APPIUM_SESSION_CLEANUP_WARNING=" + type(exc).__name__)
           PY
+
+      - name: Upload touch-test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sadi-cnc-touch-test-evidence
+          path: touch-test-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
