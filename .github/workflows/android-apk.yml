@@ -148,8 +148,8 @@ jobs:
         id: sauce-auth
         shell: bash
         env:
-          SAUCE_USERNAME: \${{ secrets.SAUCE_USERNAME }}
-          SAUCE_ACCESS_KEY: \${{ secrets.SAUCE_ACCESS_KEY }}
+          SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
+          SAUCE_ACCESS_KEY: ${{ secrets.SAUCE_ACCESS_KEY }}
         run: |
           set -euo pipefail
           set +x
@@ -206,8 +206,8 @@ jobs:
         run: |
           set -euo pipefail
           set +x
-          if [[ -z "$SAUCE_USERNAME" || -z "$SAUCE_ACCESS_KEY" ]]; then
-            echo "::error::Sauce Labs GitHub secrets are missing."
+          if [[ -z "$SAUCE_API_TOKEN" ]]; then
+            echo "::error::Sauce Labs API token is missing."
             exit 1
           fi
           response="$RUNNER_TEMP/sauce-upload.json"
