@@ -112,10 +112,22 @@ jobs:
               except Exception:
                   pass
 
+              # Android 17 may close the app after the 16 KB compatibility dialog.
+              # Relaunch by package via Appium activate_app; avoid empty start_activity intents.
               current_package = driver.current_package
-              print("APP_FOREGROUND_PACKAGE=" + str(current_package))
+              print("APP_FOREGROUND_PACKAGE_BEFORE_RECOVERY=" + str(current_package))
               if current_package != "org.sadi.cnc":
-                  raise RuntimeError("Sadi CNC was not in the foreground after the system prompt.")
+                  print("APP_RELAUNCH_REQUIRED=true")
+                  driver.activate_app("org.sadi.cnc")
+                  time.sleep(8)
+                  current_package = driver.current_package
+                  print("APP_FOREGROUND_PACKAGE_AFTER_ACTIVATE=" + str(current_package))
+              if current_package != "org.sadi.cnc":
+                  raise RuntimeError(
+                      "Sadi CNC could not be brought to foreground using Appium activate_app; "
+                      "expected package org.sadi.cnc, got " + str(current_package)
+                  )
+              print("APP_FOREGROUND_VERIFIED=true")
 
               source = driver.page_source or ""
               print("APP_LAUNCHED=true")
