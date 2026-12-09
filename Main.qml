@@ -137,12 +137,6 @@ ApplicationWindow {
             }
             return
         }
-        const number = kind === "edge" ? Number(info.edgeNumber) : Number(info.faceNumber)
-        if (!Number.isInteger(number) || number < 1) {
-            measurementStatus = "ابتدا یک وجه یا لبه معتبر انتخاب کن."
-            return
-        }
-
         const target = {
             kind: kind,
             index: number - 1,
