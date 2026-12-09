@@ -122,8 +122,8 @@ jobs:
           caps = {
               "platformName": "Android",
               "appium:automationName": "UiAutomator2",
-              "appium:deviceName": "Xiaomi 13T",
-              "appium:platformVersion": "16",
+              "appium:deviceName": "Xiaomi_13T_real",
+              "appium:platformVersion": "14",
               "appium:app": f"storage:{app_id}",
               "appium:newCommandTimeout": 120,
               "sauce:options": {
