@@ -1,0 +1,243 @@
+name: Sauce Labs Appium Smoke Test
+
+on:
+  push:
+    branches:
+      - feature/restore-viewer-ui-safe-stage1
+    paths:
+      - .github/workflows/sauce-labs-appium-smoke-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  appium-smoke-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Sauce Labs secrets
+        shell: bash
+        env:
+          SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
+          SAUCE_ACCESS_KEY: ${{ secrets.SAUCE_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SAUCE_USERNAME" || -z "$SAUCE_ACCESS_KEY" ]]; then
+            echo "::error::Add SAUCE_USERNAME and SAUCE_ACCESS_KEY as repository or organization secrets."
+            exit 1
+          fi
+          echo "Sauce Labs credentials are present (values hidden)."
+
+      - name: Download latest successful main-branch APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUN_ID="$(gh run list --workflow android-apk.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          if [[ -z "$RUN_ID" || "$RUN_ID" == "null" ]]; then
+            echo "::error::No successful Sadi CNC APK build was found on main."
+            exit 1
+          fi
+          echo "Using successful main build run: $RUN_ID"
+          mkdir -p app-artifact
+          gh run download "$RUN_ID" --name sadi-cnc-android-arm64 --dir app-artifact
+          APK_PATH="$(find app-artifact -type f -name '*.apk' -print -quit)"
+          if [[ -z "$APK_PATH" ]]; then
+            echo "::error::The selected artifact did not contain an APK."
+            exit 1
+          fi
+          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
+          echo "APK downloaded from the main branch."
+
+      - name: Upload APK to Sauce Labs EU storage
+        shell: bash
+        env:
+          SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
+          SAUCE_ACCESS_KEY: ${{ secrets.SAUCE_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          set +x
+          curl --fail --silent --show-error --location \
+            --user "$SAUCE_USERNAME:$SAUCE_ACCESS_KEY" \
+            --request POST "https://api.eu-central-1.saucelabs.com/v1/storage/upload" \
+            --form "payload=@$APK_PATH" \
+            --form "name=sadi-cnc-android.apk" \
+            --output sauce-upload-response.json
+          if ! jq -e '.item.id // .id // .' sauce-upload-response.json >/dev/null; then
+            echo "::error::Sauce Labs did not return a valid upload response."
+            exit 1
+          fi
+          echo "APK upload to Sauce Labs EU storage completed."
+
+      - name: Install Appium client
+        run: python3 -m pip install --disable-pip-version-check "Appium-Python-Client>=4,<6" Pillow
+
+      - name: Launch Sadi CNC and verify touch gestures
+        shell: bash
+        env:
+          SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
+          SAUCE_ACCESS_KEY: ${{ secrets.SAUCE_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          set +x
+          python3 - <<'PY'
+          import os, sys, time
+          from pathlib import Path
+          from PIL import Image, ImageChops
+          from appium import webdriver
+          from appium.webdriver.common.appiumby import AppiumBy
+          from appium.options.android import UiAutomator2Options
+
+          username = os.environ["SAUCE_USERNAME"]
+          access_key = os.environ["SAUCE_ACCESS_KEY"]
+          server = f"https://{username}:{access_key}@ondemand.eu-central-1.saucelabs.com/wd/hub"
+          caps = {
+              "platformName": "Android",
+              "appium:automationName": "UiAutomator2",
+              "appium:deviceName": "Google Pixel 9a ps16k Emulator",
+              "appium:platformVersion": "17.0",
+              "appium:app": "storage:filename=sadi-cnc-android.apk",
+              "appium:newCommandTimeout": 120,
+              "sauce:options": {
+                  "name": "Sadi CNC - Appium touch regression",
+                  "build": "Sadi CNC GitHub Actions",
+                  "appiumVersion": "2.11.0",
+                  "videoUploadOnPass": True,
+                  "videoUploadOnFail": True
+              }
+          }
+
+          driver = None
+          evidence = Path("touch-test-artifacts")
+          evidence.mkdir(exist_ok=True)
+          try:
+              options = UiAutomator2Options().load_capabilities(caps)
+              driver = webdriver.Remote(command_executor=server, options=options)
+              print("APPIUM_SESSION_CREATED=true")
+              print("SAUCE_SESSION_ID=" + str(driver.session_id))
+              print("SAUCE_SESSION_URL=https://app.eu-central-1.saucelabs.com/tests/" + str(driver.session_id))
+              time.sleep(8)
+
+              try:
+                  warning = driver.find_element(AppiumBy.ID, "android:id/message").text or ""
+                  if "16 KB" in warning or "16 KB compatible" in warning:
+                      driver.back()
+                      time.sleep(2)
+              except Exception:
+                  pass
+
+              current_package = driver.current_package
+              if current_package != "org.sadi.cnc":
+                  driver.activate_app("org.sadi.cnc")
+                  time.sleep(8)
+                  current_package = driver.current_package
+              if current_package != "org.sadi.cnc":
+                  raise RuntimeError("Expected org.sadi.cnc in foreground; got " + str(current_package))
+
+              source = driver.page_source or ""
+              (evidence / "main.xml").write_text(source, encoding="utf-8")
+              driver.get_screenshot_as_file(str(evidence / "main-screen.png"))
+              if not source.strip():
+                  raise RuntimeError("The app UI hierarchy was empty.")
+
+              try:
+                  driver.find_element(AppiumBy.XPATH, "//*[contains(@text,'بازکردن نمایشگر سه‌بعدی')]").click()
+              except Exception:
+                  size = driver.get_window_size()
+                  driver.execute_script("mobile: clickGesture", {"x": size["width"]//2, "y": int(size["height"]*0.38)})
+              time.sleep(4)
+              viewer = driver.page_source or ""
+              (evidence / "viewer.xml").write_text(viewer, encoding="utf-8")
+              driver.get_screenshot_as_file(str(evidence / "viewer-screen.png"))
+              if not any(x in viewer for x in ("بازگشت به منوی اصلی", "واردکردن فایل STEP", "اندازه‌گیری فاصله")):
+                  raise RuntimeError("The 3D viewer screen could not be verified.")
+
+              def shot(name):
+                  p = evidence / (name + ".png")
+                  driver.get_screenshot_as_file(str(p))
+                  return p
+
+              def changed(a, b):
+                  im1, im2 = Image.open(a).convert("RGB"), Image.open(b).convert("RGB")
+                  if im1.size != im2.size:
+                      im2 = im2.resize(im1.size)
+                  w, h = im1.size
+                  crop = (int(w*.04), int(h*.30), int(w*.96), int(h*.73))
+                  diff = ImageChops.difference(im1.crop(crop), im2.crop(crop))
+                  return sum(1 for px in diff.getdata() if max(px) > 20) / (diff.width*diff.height)
+
+              size = driver.get_window_size()
+              w, h = size["width"], size["height"]
+              before = shot("before-drag")
+              driver.execute_script("mobile: dragGesture", {
+                  "left": int(w*.20), "top": int(h*.40), "width": int(w*.60),
+                  "height": int(h*.18), "percent": .65, "speed": 1000
+              })
+              time.sleep(1)
+              drag = changed(before, shot("after-drag"))
+              if drag < .001:
+                  raise RuntimeError("One-finger drag produced no visible viewport change.")
+
+              before = shot("before-pinch-open")
+              driver.execute_script("mobile: pinchOpenGesture", {
+                  "left": int(w*.20), "top": int(h*.34), "width": int(w*.60),
+                  "height": int(h*.34), "percent": .65, "speed": 500
+              })
+              time.sleep(1)
+              pinch_open = changed(before, shot("after-pinch-open"))
+              if pinch_open < .001:
+                  raise RuntimeError("Pinch-open produced no visible viewport change.")
+
+              before = shot("before-pinch-close")
+              driver.execute_script("mobile: pinchCloseGesture", {
+                  "left": int(w*.20), "top": int(h*.34), "width": int(w*.60),
+                  "height": int(h*.34), "percent": .65, "speed": 500
+              })
+              time.sleep(1)
+              pinch_close = changed(before, shot("after-pinch-close"))
+              if pinch_close < .001:
+                  raise RuntimeError("Pinch-close produced no visible viewport change.")
+
+              report = (
+                  "Sadi CNC touch regression test\n"
+                  f"One-finger drag changed viewport: {drag:.6f}\n"
+                  f"Pinch open changed viewport: {pinch_open:.6f}\n"
+                  f"Pinch close changed viewport: {pinch_close:.6f}\n"
+                  "Visual screenshot differences verify response, not physical-device latency.\n"
+              )
+              (evidence / "report.txt").write_text(report, encoding="utf-8")
+              print("TOUCH_GESTURE_REGRESSION_TEST=PASSED")
+          except Exception as exc:
+              print("APPIUM_SMOKE_TEST_FAILED=" + type(exc).__name__ + ": " + str(exc))
+              try:
+                  if driver is not None:
+                      (evidence / "failure-page-source.xml").write_text(driver.page_source or "", encoding="utf-8")
+                      driver.get_screenshot_as_file(str(evidence / "failure-screen.png"))
+                      logs = driver.get_log("logcat")
+                      (evidence / "logcat.txt").write_text("\n".join(str(x) for x in logs), encoding="utf-8")
+              except Exception as evidence_error:
+                  print("FAILURE_EVIDENCE_WARNING=" + type(evidence_error).__name__)
+              sys.exit(1)
+          finally:
+              if driver is not None:
+                  try:
+                      driver.quit()
+                      print("APPIUM_SESSION_CLOSED=true")
+                  except Exception as exc:
+                      print("APPIUM_SESSION_CLEANUP_WARNING=" + type(exc).__name__)
+          PY
+
+      - name: Upload touch-test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sadi-cnc-touch-test-evidence
+          path: touch-test-artifacts/
+          if-no-files-found: warn
+          retention-days: 14

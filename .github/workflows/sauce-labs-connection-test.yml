@@ -1,0 +1,79 @@
+name: Sauce Labs EU Connection Test
+
+on:
+  push:
+    branches:
+      - feature/restore-viewer-ui-safe-stage1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-sauce-access:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify Sauce Labs secrets are configured
+        shell: bash
+        env:
+          SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
+          SAUCE_ACCESS_KEY: ${{ secrets.SAUCE_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SAUCE_USERNAME" || -z "$SAUCE_ACCESS_KEY" ]]; then
+            echo "::error::Sauce Labs secrets are missing."
+            exit 1
+          fi
+          echo "Sauce Labs secrets are present (values hidden)."
+
+      - name: Verify Sauce Labs credentials with OAuth identity
+        shell: bash
+        env:
+          SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
+          SAUCE_ACCESS_KEY: ${{ secrets.SAUCE_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          set +x
+          response="$RUNNER_TEMP/sauce-token.json"
+          code="$(curl --silent --show-error --location \
+            --output "$response" --write-out "%{http_code}" \
+            --request POST "https://api.eu-central-1.saucelabs.com/auth/oauth2/token" \
+            --data-urlencode "grant_type=client_credentials" \
+            --data-urlencode "client_id=$SAUCE_USERNAME" \
+            --data-urlencode "client_secret=$SAUCE_ACCESS_KEY")"
+          echo "Sauce Labs OAuth token HTTP status: $code"
+          if [[ "$code" != "200" ]]; then
+            echo "::error::Sauce Labs rejected the credentials during token creation."
+            python3 - "$response" <<'PY'
+          import json, sys
+          try:
+              data=json.load(open(sys.argv[1]))
+              print("OAuth error: " + str(data.get("error", "unspecified")))
+              if data.get("error_description"):
+                  print("Details: " + str(data["error_description"]))
+          except Exception:
+              pass
+          PY
+            exit 1
+          fi
+          TOKEN="$(python3 - "$response" <<'PY'
+          import json,sys
+          data=json.load(open(sys.argv[1]))
+          token=data.get("access_token")
+          if not token: raise SystemExit("Token response did not contain access_token.")
+          print(token)
+          PY
+          )"
+          echo "::add-mask::$TOKEN"
+          identity="$RUNNER_TEMP/sauce-identity.json"
+          identity_code="$(curl --silent --show-error --location \
+            --output "$identity" --write-out "%{http_code}" \
+            --header "Authorization: Bearer $TOKEN" \
+            "https://api.eu-central-1.saucelabs.com/auth/v1/identity")"
+          echo "Sauce Labs identity HTTP status: $identity_code"
+          if [[ "$identity_code" != "200" ]]; then
+            echo "::error::Token issued but Sauce Labs identity verification failed."
+            exit 1
+          fi
+          echo "Sauce Labs API identity verified successfully."
