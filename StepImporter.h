@@ -36,6 +36,7 @@ public:
     Q_INVOKABLE QVariantMap distanceBetweenEntities(const QString &firstType, int firstIndex,
                                                      const QString &secondType, int secondIndex) const;
     Q_INVOKABLE QVariantMap circleInfoForEntity(const QString &type, int index) const;
+    Q_INVOKABLE void setImmersiveMode(bool enabled) const;
     QString savedFilePath() const { return m_savedFilePath; }
 
     Q_INVOKABLE bool importStep(const QUrl &sourceUrl);
