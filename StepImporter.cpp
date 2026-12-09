@@ -5,6 +5,10 @@
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <GeomAbs_CurveType.hxx>
+#include <gp_Circ.hxx>
+#include <gp_Cylinder.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
@@ -551,6 +555,96 @@ QVariantMap StepImporter::distanceBetweenEntities(const QString &firstType, int 
     } catch (const Standard_Failure &) {
         result.insert(QStringLiteral("valid"), false);
         result.insert(QStringLiteral("error"), QStringLiteral("OCCT هنگام محاسبه فاصله خطا داد."));
+    }
+
+    return result;
+}
+
+
+QVariantMap StepImporter::circleInfoForEntity(const QString &type, int index) const
+{
+    QVariantMap result;
+    TopoDS_Shape shape;
+    if (index < 0) {
+        result.insert(QStringLiteral("valid"), false);
+        result.insert(QStringLiteral("error"), QStringLiteral("هندسه انتخاب‌شده معتبر نیست."));
+        return result;
+    }
+
+    if (type == QStringLiteral("edge") && index < m_edges.size())
+        shape = m_edges.at(index);
+    else if (type == QStringLiteral("face") && index < m_faces.size())
+        shape = m_faces.at(index);
+
+    if (shape.IsNull()) {
+        result.insert(QStringLiteral("valid"), false);
+        result.insert(QStringLiteral("error"), QStringLiteral("لبه یا وجه انتخاب‌شده پیدا نشد."));
+        return result;
+    }
+
+    try {
+        Standard_Real radius = 0.0;
+        gp_Pnt center;
+        bool foundCircle = false;
+        QString centerDescription = QStringLiteral("مرکز دایره");
+
+        if (type == QStringLiteral("edge")) {
+            BRepAdaptor_Curve curve(TopoDS::Edge(shape));
+            if (curve.GetType() == GeomAbs_Circle) {
+                const gp_Circ circle = curve.Circle();
+                radius = circle.Radius();
+                center = circle.Location();
+                foundCircle = true;
+            }
+        } else if (type == QStringLiteral("face")) {
+            const TopoDS_Face face = TopoDS::Face(shape);
+            // Prefer a circular boundary edge; for a circular planar face this
+            // gives the actual circle center rather than the face centroid.
+            for (TopExp_Explorer explorer(face, TopAbs_EDGE); explorer.More(); explorer.Next()) {
+                const TopoDS_Edge edge = TopoDS::Edge(explorer.Current());
+                BRepAdaptor_Curve curve(edge);
+                if (curve.GetType() == GeomAbs_Circle) {
+                    const gp_Circ circle = curve.Circle();
+                    if (!foundCircle || circle.Radius() > radius) {
+                        radius = circle.Radius();
+                        center = circle.Location();
+                        foundCircle = true;
+                    }
+                }
+            }
+
+            // A cylindrical face may have trimmed/non-circular boundaries.
+            // In that case report the cylinder axis origin as its center reference.
+            if (!foundCircle) {
+                BRepAdaptor_Surface surface(face, Standard_True);
+                if (surface.GetType() == GeomAbs_Cylinder) {
+                    const gp_Cylinder cylinder = surface.Cylinder();
+                    radius = cylinder.Radius();
+                    center = cylinder.Position().Location();
+                    centerDescription = QStringLiteral("مبدأ محور استوانه");
+                    foundCircle = true;
+                }
+            }
+        }
+
+        if (!foundCircle || !std::isfinite(radius) || radius <= 0.0) {
+            result.insert(QStringLiteral("valid"), false);
+            result.insert(QStringLiteral("error"),
+                          QStringLiteral("هندسه انتخاب‌شده دایره یا سطح استوانه‌ای قابل اندازه‌گیری نیست. یک لبه دایره‌ای یا وجه استوانه‌ای را انتخاب کن."));
+            return result;
+        }
+
+        result.insert(QStringLiteral("valid"), true);
+        result.insert(QStringLiteral("radiusMm"), radius);
+        result.insert(QStringLiteral("diameterMm"), radius * 2.0);
+        result.insert(QStringLiteral("centerX"), center.X());
+        result.insert(QStringLiteral("centerY"), center.Y());
+        result.insert(QStringLiteral("centerZ"), center.Z());
+        result.insert(QStringLiteral("centerDescription"), centerDescription);
+        result.insert(QStringLiteral("entityType"), type);
+    } catch (const Standard_Failure &) {
+        result.insert(QStringLiteral("valid"), false);
+        result.insert(QStringLiteral("error"), QStringLiteral("OCCT هنگام تشخیص دایره خطا داد."));
     }
 
     return result;
