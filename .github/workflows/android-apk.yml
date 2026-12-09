@@ -10,6 +10,11 @@ on:
         required: false
         type: boolean
         default: false
+      run_viewer_test:
+        description: Run the 3D viewer open test on Sauce Labs
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -267,5 +272,120 @@ jobs:
         with:
           name: sadi-cnc-16kb-launch-evidence
           path: launch-test-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+
+  appium-viewer-open-test:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_viewer_test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download validated 16 KB APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p app-artifact
+          gh run download 48420101227 --name sadi-cnc-android-arm64-16kb --dir app-artifact
+          APK_PATH="$(find app-artifact -type f -name '*.apk' -print -quit)"
+          test -n "$APK_PATH"
+          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
+      - name: Upload APK to Sauce Labs EU storage
+        shell: bash
+        env:
+          SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
+          SAUCE_ACCESS_KEY: ${{ secrets.SAUCE_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          set +x
+          curl --fail --silent --show-error --location \
+            --user "$SAUCE_USERNAME:$SAUCE_ACCESS_KEY" \
+            --request POST "https://api.eu-central-1.saucelabs.com/v1/storage/upload" \
+            --form "payload=@$APK_PATH" \
+            --form "name=sadi-cnc-viewer-16kb.apk" \
+            --output sauce-upload-response.json
+          jq -e '.item.id // .id // .' sauce-upload-response.json >/dev/null
+      - name: Install Appium client
+        run: python3 -m pip install --disable-pip-version-check "Appium-Python-Client>=4,<6"
+      - name: Open 3D viewer and capture evidence
+        shell: bash
+        env:
+          SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
+          SAUCE_ACCESS_KEY: ${{ secrets.SAUCE_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          set +x
+          python3 - <<'PY'
+          import os, sys, time
+          from pathlib import Path
+          from appium import webdriver
+          from appium.webdriver.common.appiumby import AppiumBy
+          from appium.options.android import UiAutomator2Options
+
+          username = os.environ["SAUCE_USERNAME"]
+          access_key = os.environ["SAUCE_ACCESS_KEY"]
+          server = f"https://{username}:{access_key}@ondemand.eu-central-1.saucelabs.com/wd/hub"
+          caps = {
+              "platformName": "Android",
+              "appium:automationName": "UiAutomator2",
+              "appium:deviceName": "Google Pixel 9a ps16k Emulator",
+              "appium:platformVersion": "17.0",
+              "appium:app": "storage:filename=sadi-cnc-viewer-16kb.apk",
+              "appium:newCommandTimeout": 120,
+              "sauce:options": {
+                  "name": "Sadi CNC - 16 KB 3D viewer open",
+                  "build": "Sadi CNC 16 KB UI validation",
+                  "appiumVersion": "2.11.0",
+                  "videoUploadOnPass": True,
+                  "videoUploadOnFail": True
+              }
+          }
+          driver = None
+          evidence = Path("viewer-test-evidence")
+          evidence.mkdir(exist_ok=True)
+          try:
+              driver = webdriver.Remote(command_executor=server, options=UiAutomator2Options().load_capabilities(caps))
+              print("APPIUM_SESSION_CREATED=true")
+              print("SAUCE_SESSION_ID=" + str(driver.session_id))
+              print("SAUCE_SESSION_URL=https://app.eu-central-1.saucelabs.com/tests/" + str(driver.session_id))
+              time.sleep(8)
+              if driver.current_package != "org.sadi.cnc":
+                  raise RuntimeError("App did not remain in foreground: " + str(driver.current_package))
+              driver.find_element(AppiumBy.ACCESSIBILITY_ID, "بازکردن نمایشگر سه‌بعدی").click()
+              time.sleep(4)
+              source = driver.page_source or ""
+              (evidence / "viewer.xml").write_text(source, encoding="utf-8")
+              driver.get_screenshot_as_file(str(evidence / "viewer-screen.png"))
+              if "بازنشانی نما" not in source or "نمایشگر سه‌بعدی" not in source:
+                  raise RuntimeError("The 3D viewer dialog did not expose its expected controls.")
+              print("THREE_D_VIEWER_OPEN=PASSED")
+              print("VIEWER_CONTROLS_FOUND=true")
+          except Exception as exc:
+              print("VIEWER_TEST_FAILED=" + type(exc).__name__ + ": " + str(exc))
+              try:
+                  if driver is not None:
+                      (evidence / "failure.xml").write_text(driver.page_source or "", encoding="utf-8")
+                      driver.get_screenshot_as_file(str(evidence / "failure-screen.png"))
+                      logs = driver.get_log("logcat")
+                      (evidence / "logcat.txt").write_text("\n".join(str(x) for x in logs), encoding="utf-8")
+              except Exception as evidence_error:
+                  print("EVIDENCE_WARNING=" + type(evidence_error).__name__)
+              sys.exit(1)
+          finally:
+              if driver is not None:
+                  try:
+                      driver.quit()
+                      print("APPIUM_SESSION_CLOSED=true")
+                  except Exception as exc:
+                      print("APPIUM_SESSION_CLEANUP_WARNING=" + type(exc).__name__)
+          PY
+      - name: Upload viewer-test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sadi-cnc-16kb-viewer-evidence
+          path: viewer-test-evidence/
           if-no-files-found: warn
           retention-days: 14
