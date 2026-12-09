@@ -712,7 +712,10 @@ ApplicationWindow {
     Dialog {
         id: viewerDialog
         modal: true
-        anchors.fill: parent
+        x: 0
+        y: 0
+        width: window.width
+        height: window.height
         padding: 0
         title: ""
         header: null
