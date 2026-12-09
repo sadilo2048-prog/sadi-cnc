@@ -228,69 +228,6 @@ ApplicationWindow {
         onActivated: window.leaveViewer()
     }
 
-    header: Rectangle {
-        color: "#151A20"
-        height: 76
-        border.color: window.line
-        border.width: 1
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 20
-            anchors.rightMargin: 20
-            spacing: 12
-
-            Rectangle {
-                width: 42
-                height: 42
-                radius: 12
-                color: "#29251E"
-                border.color: window.gold
-                border.width: 1
-                Text {
-                    anchors.centerIn: parent
-                    text: "S"
-                    color: window.gold
-                    font.pixelSize: 24
-                    font.bold: true
-                }
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 2
-                Text {
-                    text: "SADI CNC"
-                    color: "#F2F3F4"
-                    font.pixelSize: 17
-                    font.bold: true
-                    font.letterSpacing: 1.5
-                }
-                Text {
-                    text: "PROFESSIONAL  •  ANDROID"
-                    color: window.muted
-                    font.pixelSize: 9
-                    font.letterSpacing: 1.2
-                }
-            }
-
-            Rectangle {
-                radius: 8
-                color: "#222A25"
-                border.color: "#435A49"
-                implicitWidth: statusLabel.implicitWidth + 18
-                implicitHeight: 28
-                Text {
-                    id: statusLabel
-                    anchors.centerIn: parent
-                    text: "نسخه ۰٫۲"
-                    color: "#A8C9AE"
-                    font.pixelSize: 11
-                }
-            }
-        }
-    }
-
     ScrollView {
         anchors.fill: parent
         contentWidth: availableWidth
@@ -1007,6 +944,27 @@ ApplicationWindow {
                     id: meshView
                     anchors.fill: parent
                     anchors.margins: 1
+                }
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.margins: 10
+                    z: 5
+                    radius: 9
+                    color: "#CC171D24"
+                    border.color: "#806D5938"
+                    width: brandLabel.implicitWidth + 18
+                    height: 30
+                    Text {
+                        id: brandLabel
+                        anchors.centerIn: parent
+                        text: "SADI CNC  •  نسخه ۰٫۲"
+                        color: "#E6C98F"
+                        font.pixelSize: 10
+                        font.bold: true
+                        letterSpacing: 0.4
+                    }
                 }
 
                 // TapHandler keeps single-touch picking passive so a second
