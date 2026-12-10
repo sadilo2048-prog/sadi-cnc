@@ -803,7 +803,11 @@ ApplicationWindow {
             flickableDirection: Flickable.VerticalFlick
             // Let model pointer handlers own gestures inside the 3D viewport;
             // keep vertical scrolling available everywhere else in the dialog.
+            // Modal edge pickers own vertical gestures; disable the page Flickable
+            // underneath so it cannot steal touch drags from either inner ListView.
             interactive: !modelTapHandler.pressed
+                         && !edgePickerPopup.visible
+                         && !multiEdgePickerDialog.visible
 
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
 
