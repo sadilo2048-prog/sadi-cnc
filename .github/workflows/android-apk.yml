@@ -81,8 +81,28 @@ jobs:
             -DANDROID_PLATFORM=android-26 \
             -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
             -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT"
-      - name: Build APK
-        run: cmake --build build-android --target apk --parallel 2
+      - name: Build APK (retry transient Maven rate limits)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Maven Central may temporarily return HTTP 429 while Gradle resolves
+          # Android plugin dependencies. Retry the same incremental build so
+          # already-downloaded dependencies remain cached between attempts.
+          delays=(45 90 180)
+          for attempt in 1 2 3 4; do
+            echo "Android APK build attempt ${attempt}/4"
+            if cmake --build build-android --target apk --parallel 2; then
+              echo "Android APK build succeeded."
+              exit 0
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "Android APK build failed after four attempts."
+              exit 1
+            fi
+            delay="${delays[$((attempt-1))]}"
+            echo "Build failed; waiting ${delay}s before retrying."
+            sleep "$delay"
+          done
       - name: Locate and validate APK native libraries
         id: apk
         shell: bash
