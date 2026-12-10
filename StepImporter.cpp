@@ -32,6 +32,12 @@
 #include <QTemporaryFile>
 #include <QUuid>
 #include <QUrl>
+#include <QIODevice>
+#ifdef Q_OS_ANDROID
+#include <QJniEnvironment>
+#include <QJniObject>
+#include <QNativeInterface>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -100,47 +106,63 @@ bool prepareOcctResources(QString *resourceRoot)
     return true;
 }
 
-bool copySelectedDocument(const QUrl &url, QTemporaryFile *temporaryFile, QString *error)
+bool copyUrlToDevice(const QUrl &url, QIODevice *target, QString *error)
 {
-    QString sourcePath;
-    if (url.isLocalFile())
-        sourcePath = url.toLocalFile();
-    else
-        sourcePath = url.toString(QUrl::FullyEncoded);
-
-    if (sourcePath.isEmpty()) {
-        *error = QStringLiteral("مسیر فایل انتخاب‌شده معتبر نیست.");
-        return false;
-    }
-
-    QFile source(sourcePath);
-    if (!source.open(QIODevice::ReadOnly)) {
-        *error = QStringLiteral("فایل انتخاب‌شده قابل خواندن نیست: %1").arg(source.errorString());
-        return false;
-    }
-
-    if (!temporaryFile->open()) {
-        *error = QStringLiteral("ساخت فایل موقت برای واردسازی ممکن نشد.");
-        return false;
-    }
-
-    while (!source.atEnd()) {
-        const QByteArray chunk = source.read(1024 * 1024);
-        if (chunk.isEmpty() && source.error() != QFileDevice::NoError) {
-            *error = QStringLiteral("هنگام خواندن فایل STEP خطا رخ داد.");
+#ifdef Q_OS_ANDROID
+    if (url.scheme() == QStringLiteral("content")) {
+        QJniEnvironment env;
+        const QJniObject uriText = QJniObject::fromString(url.toString());
+        const QJniObject uri = QJniObject::callStaticObjectMethod(
+            "android/net/Uri", "parse",
+            "(Ljava/lang/String;)Landroid/net/Uri;", uriText.object<jstring>());
+        const QJniObject context = QNativeInterface::QAndroidApplication::context();
+        const QJniObject resolver = context.callObjectMethod(
+            "getContentResolver", "()Landroid/content/ContentResolver;");
+        const QJniObject stream = resolver.callObjectMethod(
+            "openInputStream", "(Landroid/net/Uri;)Ljava/io/InputStream;",
+            uri.object<jobject>());
+        if (!stream.isValid()) {
+            *error = QStringLiteral("اندروید اجازه خواندن فایل انتخاب‌شده را نداد.");
             return false;
         }
-        if (temporaryFile->write(chunk) != chunk.size()) {
-            *error = QStringLiteral("ذخیره موقت فایل STEP ناموفق بود.");
+
+        jbyteArray byteArray = env->NewByteArray(64 * 1024);
+        if (!byteArray) {
+            stream.callMethod<void>("close", "()V");
+            *error = QStringLiteral("ساخت بافر خواندن فایل ناموفق بود.");
             return false;
         }
+
+        bool ok = true;
+        while (true) {
+            const jint count = stream.callMethod<jint>("read", "([B)I", byteArray);
+            if (count < 0)
+                break;
+            if (count == 0)
+                continue;
+            QByteArray chunk(count, Qt::Uninitialized);
+            env->GetByteArrayRegion(byteArray, 0, count,
+                                    reinterpret_cast<jbyte *>(chunk.data()));
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+                *error = QStringLiteral("خواندن محتوای فایل از حافظه اندروید ناموفق بود.");
+                ok = false;
+                break;
+            }
+            if (target->write(chunk) != chunk.size()) {
+                *error = QStringLiteral("ذخیره فایل انتخاب‌شده ناموفق بود.");
+                ok = false;
+                break;
+            }
+        }
+        env->DeleteLocalRef(byteArray);
+        stream.callMethod<void>("close", "()V");
+        if (env->ExceptionCheck())
+            env->ExceptionClear();
+        return ok;
     }
+#endif
 
-    return temporaryFile->flush();
-}
-
-bool copyToPersistentFile(const QUrl &url, const QString &targetPath, QString *error)
-{
     const QString sourcePath = url.isLocalFile()
                                    ? url.toLocalFile()
                                    : url.toString(QUrl::FullyEncoded);
@@ -155,6 +177,33 @@ bool copyToPersistentFile(const QUrl &url, const QString &targetPath, QString *e
         return false;
     }
 
+    while (!source.atEnd()) {
+        const QByteArray chunk = source.read(1024 * 1024);
+        if (chunk.isEmpty() && source.error() != QFileDevice::NoError) {
+            *error = QStringLiteral("هنگام خواندن فایل STEP خطا رخ داد.");
+            return false;
+        }
+        if (target->write(chunk) != chunk.size()) {
+            *error = QStringLiteral("ذخیره فایل STEP ناموفق بود.");
+            return false;
+        }
+    }
+    return true;
+}
+
+bool copySelectedDocument(const QUrl &url, QTemporaryFile *temporaryFile, QString *error)
+{
+    if (!temporaryFile->open()) {
+        *error = QStringLiteral("ساخت فایل موقت برای واردسازی ممکن نشد.");
+        return false;
+    }
+    if (!copyUrlToDevice(url, temporaryFile, error))
+        return false;
+    return temporaryFile->flush();
+}
+
+bool copyToPersistentFile(const QUrl &url, const QString &targetPath, QString *error)
+{
     if (!QDir().mkpath(QFileInfo(targetPath).absolutePath())) {
         *error = QStringLiteral("ساخت پوشه اختصاصی پروژه ناموفق بود.");
         return false;
@@ -165,19 +214,8 @@ bool copyToPersistentFile(const QUrl &url, const QString &targetPath, QString *e
         *error = QStringLiteral("ساخت فایل ذخیره‌شده پروژه ناموفق بود: %1").arg(target.errorString());
         return false;
     }
-
-    while (!source.atEnd()) {
-        const QByteArray chunk = source.read(1024 * 1024);
-        if (chunk.isEmpty() && source.error() != QFileDevice::NoError) {
-            *error = QStringLiteral("خواندن فایل STEP ناموفق بود.");
-            return false;
-        }
-        if (target.write(chunk) != chunk.size()) {
-            *error = QStringLiteral("نوشتن فایل STEP در پروژه ناموفق بود.");
-            return false;
-        }
-    }
-
+    if (!copyUrlToDevice(url, &target, error))
+        return false;
     if (!target.commit()) {
         *error = QStringLiteral("ثبت نهایی فایل STEP در پروژه ناموفق بود: %1").arg(target.errorString());
         return false;
