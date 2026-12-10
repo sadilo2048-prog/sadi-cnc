@@ -127,6 +127,25 @@ bool ProjectStore::touchProject(const QString &projectId)
     return settings.status() == QSettings::NoError;
 }
 
+
+QString ProjectStore::lastOpenedProjectId() const
+{
+    QSettings settings;
+    const QString projectId = settings.value(QStringLiteral("lastOpenedProjectId")).toString();
+    return readProject(projectId).isEmpty() ? QString() : projectId;
+}
+
+bool ProjectStore::setLastOpenedProject(const QString &projectId)
+{
+    if (readProject(projectId).isEmpty())
+        return false;
+
+    QSettings settings;
+    settings.setValue(QStringLiteral("lastOpenedProjectId"), projectId);
+    settings.sync();
+    return settings.status() == QSettings::NoError;
+}
+
 bool ProjectStore::saveProjectModel(const QString &projectId, const QString &modelPath,
                                     const QString &modelName, const QString &dimensions)
 {
