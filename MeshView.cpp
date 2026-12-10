@@ -168,6 +168,7 @@ void MeshView::setEdges(const QVariantList &edgePolylines)
             m_edges.append(std::move(points));
     }
     m_selectedEdge = -1;
+    m_highlightedEdges.clear();
     update();
     emit modelChanged();
     emit selectionChanged();
@@ -181,6 +182,7 @@ void MeshView::clearMesh()
     m_edges.clear();
     m_selectedTriangle = -1;
     m_selectedEdge = -1;
+    m_highlightedEdges.clear();
     update();
     emit modelChanged();
 }
@@ -210,6 +212,23 @@ void MeshView::setSelectedEdge(int index)
     if (m_selectedEdge == value)
         return;
     m_selectedEdge = value;
+    update();
+    emit selectionChanged();
+}
+
+void MeshView::setHighlightedEdges(const QVariantList &indices)
+{
+    QVector<int> values;
+    values.reserve(indices.size());
+    for (const QVariant &entry : indices) {
+        bool ok = false;
+        const int index = entry.toInt(&ok);
+        if (ok && index >= 0 && index < m_edges.size() && !values.contains(index))
+            values.append(index);
+    }
+    if (m_highlightedEdges == values)
+        return;
+    m_highlightedEdges = std::move(values);
     update();
     emit selectionChanged();
 }
@@ -518,7 +537,7 @@ void MeshView::paint(QPainter *painter)
             edgePath.moveTo(projectEdgePoint(points.first()));
             for (qsizetype i = 1; i < points.size(); ++i)
                 edgePath.lineTo(projectEdgePoint(points.at(i)));
-            const bool selected = edgeIndex == m_selectedEdge;
+            const bool selected = edgeIndex == m_selectedEdge || m_highlightedEdges.contains(edgeIndex);
             painter->setBrush(Qt::NoBrush);
             painter->setPen(QPen(selected ? QColor("#FFF0B8")
                                                : (m_showEdgeNumbers ? QColor("#F0C878") : QColor("#C9A66B")),
