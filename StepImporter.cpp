@@ -138,8 +138,11 @@ bool copyUrlToDevice(const QUrl &url, QIODevice *target, QString *error)
             const jint count = stream.callMethod<jint>("read", "([B)I", byteArray);
             if (count < 0)
                 break;
-            if (count == 0)
-                continue;
+            if (count == 0) {
+                *error = QStringLiteral("خواندن فایل از حافظه اندروید بدون دریافت داده متوقف شد.");
+                ok = false;
+                break;
+            }
             QByteArray chunk(count, Qt::Uninitialized);
             env->GetByteArrayRegion(byteArray, 0, count,
                                     reinterpret_cast<jbyte *>(chunk.data()));
