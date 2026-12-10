@@ -36,7 +36,7 @@
 #ifdef Q_OS_ANDROID
 #include <QJniEnvironment>
 #include <QJniObject>
-#include <QNativeInterface>
+#include <QCoreApplication>
 #endif
 
 #include <algorithm>
