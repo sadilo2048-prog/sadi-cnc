@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feature/restore-step-import-16kb ]
   workflow_dispatch:
     inputs:
       build_apk:
