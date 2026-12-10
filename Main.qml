@@ -1138,48 +1138,46 @@ ApplicationWindow {
                             policy: ScrollBar.AlwaysOn
                             width: 5
                         }
-                        delegate: Rectangle {
-                            id: edgeOptionRow
+                        delegate: ItemDelegate {
                             required property int index
                             readonly property bool selected: window.multiEdgeSelection.indexOf(index) >= 0
                             readonly property bool canSelect: selected || window.multiEdgeSelection.length < 12
                             width: ListView.view.width
-                            height: 42
-                            radius: 7
-                            color: selected ? "#343126" : "#182028"
-                            border.color: selected ? window.gold : window.line
-                            opacity: canSelect ? 1.0 : 0.48
+                            implicitHeight: 42
+                            enabled: canSelect
+                            highlighted: selected
+                            padding: 8
+                            onClicked: window.toggleMultiEdge(index, !selected)
 
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 12
-                                anchors.rightMargin: 12
+                            contentItem: RowLayout {
                                 spacing: 10
                                 Text {
                                     Layout.fillWidth: true
-                                    text: "لبه شماره " + (edgeOptionRow.index + 1)
-                                    color: edgeOptionRow.selected ? window.gold : "#E8E9EA"
+                                    text: "لبه شماره " + (index + 1)
+                                    color: selected ? window.gold : "#E8E9EA"
                                     font.pixelSize: 13
                                 }
                                 Rectangle {
                                     width: 20
                                     height: 20
                                     radius: 5
-                                    color: edgeOptionRow.selected ? window.gold : "transparent"
-                                    border.color: edgeOptionRow.selected ? window.gold : window.muted
+                                    color: selected ? window.gold : "transparent"
+                                    border.color: selected ? window.gold : window.muted
                                     border.width: 1
                                     Text {
                                         anchors.centerIn: parent
-                                        text: edgeOptionRow.selected ? "✓" : ""
+                                        text: selected ? "✓" : ""
                                         color: "#171D24"
                                         font.pixelSize: 14
                                         font.bold: true
                                     }
                                 }
                             }
-                            TapHandler {
-                                enabled: edgeOptionRow.canSelect
-                                onTapped: window.toggleMultiEdge(edgeOptionRow.index, !edgeOptionRow.selected)
+                            background: Rectangle {
+                                radius: 7
+                                color: selected ? "#343126" : "#182028"
+                                border.color: selected ? window.gold : window.line
+                                opacity: canSelect ? 1.0 : 0.48
                             }
                         }
                     }
