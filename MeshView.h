@@ -64,6 +64,7 @@ public:
     Q_INVOKABLE void setSelectedTriangle(int index);
     Q_INVOKABLE int pickEdgeAt(qreal x, qreal y);
     Q_INVOKABLE void setSelectedEdge(int index);
+    Q_INVOKABLE void setHighlightedEdges(const QVariantList &indices);
     Q_INVOKABLE QVariantMap diagnosticSnapshot() const;
     void setShowEdgeNumbers(bool value);
 
@@ -85,6 +86,7 @@ private:
     QVector<QVector<QVector3D>> m_edges;
     int m_selectedTriangle = -1;
     int m_selectedEdge = -1;
+    QVector<int> m_highlightedEdges;
     bool m_showEdgeNumbers = false;
     int m_paintedEdgeLabelCount = 0;
     int m_paintCount = 0;
