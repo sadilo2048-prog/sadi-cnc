@@ -552,6 +552,36 @@ jobs:
               print(f"ZOOM_IN_VISUAL_CHANGE={zoom_in_change:.5f}")
               print(f"ZOOM_OUT_VISUAL_CHANGE={zoom_out_change:.5f}")
 
+              # Verify the two-finger pinch handlers, not only the zoom buttons.
+              before_pinch = screenshot("before-pinch-open")
+              driver.execute_script("mobile: pinchOpenGesture", {
+                  "left": int(size["width"]*.24),
+                  "top": int(size["height"]*.34),
+                  "width": int(size["width"]*.52),
+                  "height": int(size["height"]*.30),
+                  "percent": 0.65,
+                  "speed": 450
+              })
+              time.sleep(1)
+              pinch_open_change = changed(before_pinch, screenshot("after-pinch-open"))
+              if pinch_open_change < .001:
+                  raise RuntimeError("Two-finger pinch-open did not visibly change the 3D view.")
+              before_pinch_close = screenshot("before-pinch-close")
+              driver.execute_script("mobile: pinchCloseGesture", {
+                  "left": int(size["width"]*.24),
+                  "top": int(size["height"]*.34),
+                  "width": int(size["width"]*.52),
+                  "height": int(size["height"]*.30),
+                  "percent": 0.65,
+                  "speed": 450
+              })
+              time.sleep(1)
+              pinch_close_change = changed(before_pinch_close, screenshot("after-pinch-close"))
+              if pinch_close_change < .001:
+                  raise RuntimeError("Two-finger pinch-close did not visibly change the 3D view.")
+              print(f"PINCH_OPEN_VISUAL_CHANGE={pinch_open_change:.5f}")
+              print(f"PINCH_CLOSE_VISUAL_CHANGE={pinch_close_change:.5f}")
+
               # Verify panning controls and reset control are clickable.
               driver.find_element(AppiumBy.ACCESSIBILITY_ID, "→").click()
               driver.find_element(AppiumBy.ACCESSIBILITY_ID, "←").click()
@@ -573,7 +603,7 @@ jobs:
               screenshot("after-relaunch")
               (evidence / "report.txt").write_text(
                   f"Rotation screenshot difference: {rotation_change:.5f}\n"
-                  "Zoom in/out buttons: passed\nPan and reset buttons: passed\n"
+                  "Zoom in/out buttons: passed\nPinch open/close: passed\nPan and reset buttons: passed\n"
                   "Viewer close and app relaunch: passed\n", encoding="utf-8"
               )
               print("TOUCH_REGRESSION=PASSED")
