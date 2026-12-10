@@ -1129,6 +1129,7 @@ ApplicationWindow {
                             width: ListView.view.width
                             text: "لبه شماره " + (index + 1)
                             checked: window.multiEdgeSelection.indexOf(index) >= 0
+                            enabled: checked || window.multiEdgeSelection.length < 12
                             onToggled: window.toggleMultiEdge(index, checked)
                         }
                     }
