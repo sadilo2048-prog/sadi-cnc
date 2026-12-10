@@ -474,22 +474,8 @@ ApplicationWindow {
             }
         }
 
-        contentItem: Flickable {
-            id: viewerScroll
-            clip: true
-            contentWidth: width
-            contentHeight: viewerColumn.implicitHeight
-            boundsBehavior: Flickable.StopAtBounds
-            flickableDirection: Flickable.VerticalFlick
-            // Pointer handlers own gestures inside the 3D viewport.
-            interactive: !modelTapHandler.pressed
-
-            ScrollBar.vertical: ScrollBar { }
-
-            ColumnLayout {
-                id: viewerColumn
-                width: viewerScroll.width
-                spacing: 10
+        contentItem: ColumnLayout {
+            spacing: 10
             Text {
                 text: "برای پروژه یک نام مشخص انتخاب کن."
                 color: "#D8DDE2"
@@ -638,8 +624,22 @@ ApplicationWindow {
         title: "نمایشگر سه‌بعدی"
         standardButtons: Dialog.Close
 
-        contentItem: ColumnLayout {
-            spacing: 10
+        contentItem: Flickable {
+            id: viewerScroll
+            clip: true
+            contentWidth: width
+            contentHeight: viewerColumn.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            // Pointer handlers own gestures inside the 3D viewport.
+            interactive: !modelTapHandler.pressed
+
+            ScrollBar.vertical: ScrollBar { }
+
+            ColumnLayout {
+                id: viewerColumn
+                width: viewerScroll.width
+                spacing: 10
 
             Text {
                 Layout.fillWidth: true
