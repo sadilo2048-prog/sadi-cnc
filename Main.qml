@@ -1119,11 +1119,22 @@ ApplicationWindow {
                         font.bold: true
                     }
                     ListView {
+                        id: multiEdgeOptionsList
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        Layout.minimumHeight: 150
+                        Layout.preferredHeight: 360
                         clip: true
+                        interactive: true
+                        flickableDirection: Flickable.VerticalFlick
+                        boundsBehavior: Flickable.StopAtBounds
+                        pressDelay: 0
                         spacing: 2
                         model: meshView.edgeCount
+                        ScrollBar.vertical: ScrollBar {
+                            policy: ScrollBar.AlwaysOn
+                            width: 5
+                        }
                         delegate: CheckDelegate {
                             required property int index
                             width: ListView.view.width
