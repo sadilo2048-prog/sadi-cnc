@@ -1,11 +1,6 @@
 name: Build OCCT for Android
 
 on:
-  push:
-    branches:
-      - main
-      - feature/occt-android-build
-      - feature/restore-step-import-16kb
   workflow_dispatch:
 
 permissions:
