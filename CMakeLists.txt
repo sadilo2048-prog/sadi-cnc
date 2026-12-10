@@ -49,8 +49,8 @@ if(ANDROID)
     # QT_ANDROID_EXTRA_LIBS are loaded in listed order: dependencies first.
     set(OCCT_ANDROID_LIB_NAMES
         TKernel TKMath TKG2d TKG3d TKGeomBase TKBRep TKDE TKCDF TKLCAF
-        TKGeomAlgo TKTopAlgo TKPrim TKShHealing TKBO TKCAF TKService
-        TKMesh TKHLR TKV3d TKVCAF TKXCAF TKXSBase TKDESTEP
+        TKGeomAlgo TKTopAlgo TKPrim TKShHealing TKBO TKCAF
+        TKMesh TKXCAF TKXSBase TKDESTEP
     )
 
     set(OCCT_ANDROID_LIBRARIES)
