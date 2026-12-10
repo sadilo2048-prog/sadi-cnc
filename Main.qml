@@ -27,6 +27,9 @@ ApplicationWindow {
     property bool circleMeasurementMode: false
     property bool viewerFullscreen: true
     property var measurementStart: ({})
+    property var multiEdgeSelection: []
+    property var multiEdgeResults: []
+    property string multiEdgeSummary: ""
     property string measurementStatus: ""
     property string measurementResult: ""
     property string selectionHint: ""
@@ -161,6 +164,64 @@ ApplicationWindow {
             measurementStatus = result.error || "اندازه‌گیری انجام نشد."
         }
         measurementStart = ({})
+    }
+
+    function toggleMultiEdge(index, checked) {
+        const next = multiEdgeSelection.slice()
+        const position = next.indexOf(index)
+        if (checked && position < 0)
+            next.push(index)
+        else if (!checked && position >= 0)
+            next.splice(position, 1)
+        next.sort(function(a, b) { return a - b })
+        multiEdgeSelection = next
+    }
+
+    function calculateMultiEdgeMeasurements() {
+        if (multiEdgeSelection.length < 2) {
+            multiEdgeSummary = "برای محاسبه، دست‌کم دو لبه انتخاب کن."
+            return
+        }
+        if (multiEdgeSelection.length > 12) {
+            multiEdgeSummary = "برای حفظ سرعت و پاسخ‌گویی، در هر نوبت حداکثر ۱۲ لبه انتخاب کن."
+            return
+        }
+        const results = []
+        for (let i = 0; i < multiEdgeSelection.length; ++i) {
+            for (let j = i + 1; j < multiEdgeSelection.length; ++j) {
+                const first = multiEdgeSelection[i]
+                const second = multiEdgeSelection[j]
+                const measured = stepImporter.distanceBetweenEntities("edge", first, "edge", second)
+                if (measured.valid)
+                    results.push({ firstIndex: first, secondIndex: second, distanceMm: Number(measured.distanceMm) })
+            }
+        }
+        results.sort(function(a, b) { return a.distanceMm - b.distanceMm })
+        if (results.length === 0) {
+            multiEdgeResults = []
+            multiEdgeSummary = "هیچ فاصله معتبری بین لبه‌های انتخاب‌شده محاسبه نشد."
+            return
+        }
+        multiEdgeResults = results
+        const minimum = results[0]
+        const maximum = results[results.length - 1]
+        multiEdgeSummary = "تعداد لبه‌ها: " + multiEdgeSelection.length
+                + "  |  تعداد فاصله‌ها: " + results.length
+                + "\nکمترین: لبه " + (minimum.firstIndex + 1) + " تا " + (minimum.secondIndex + 1)
+                + " = " + minimum.distanceMm.toFixed(3) + " mm"
+                + "\nبیشترین: لبه " + (maximum.firstIndex + 1) + " تا " + (maximum.secondIndex + 1)
+                + " = " + maximum.distanceMm.toFixed(3) + " mm"
+        meshView.setHighlightedEdges(multiEdgeSelection)
+        multiEdgeResultDialog.open()
+    }
+
+    function highlightMultiEdgeResult(result) {
+        if (!result)
+            return
+        meshView.setHighlightedEdges([result.firstIndex, result.secondIndex])
+        meshView.setSelectedEdge(result.firstIndex)
+        selectedEdgeInfo = stepImporter.edgeInfoForIndex(result.firstIndex)
+        selectedFaceInfo = ({})
     }
 
     function refreshProjects() {
@@ -837,6 +898,34 @@ ApplicationWindow {
             }
 
             Button {
+                text: "اندازه‌گیری هم‌زمان چند لبه"
+                Layout.fillWidth: true
+                implicitHeight: 44
+                enabled: stepImporter.loaded && meshView.edgeCount >= 2
+                highlighted: multiEdgeSelection.length >= 2
+                onClicked: {
+                    multiEdgeSelection = []
+                    multiEdgeResults = []
+                    multiEdgeSummary = ""
+                    meshView.setHighlightedEdges([])
+                    multiEdgePickerDialog.open()
+                }
+                background: Rectangle {
+                    radius: 10
+                    color: "#202A25"
+                    border.color: window.gold
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#F0D8AD"
+                    font.pixelSize: 13
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+
+            Button {
                 text: "عیب‌یابی و تعمیر انتخاب لبه"
                 Layout.fillWidth: true
                 implicitHeight: 42
@@ -1003,6 +1092,134 @@ ApplicationWindow {
                             onClicked: edgePickerPopup.chooseEdge(index)
                         }
                     }
+                }
+            }
+
+            Dialog {
+                id: multiEdgePickerDialog
+                modal: true
+                anchors.centerIn: parent
+                width: Math.min(window.width - 28, 420)
+                height: Math.min(window.height - 80, 600)
+                title: "انتخاب چند لبه"
+                standardButtons: Dialog.NoButton
+                contentItem: ColumnLayout {
+                    spacing: 8
+                    Text {
+                        Layout.fillWidth: true
+                        text: "لبه‌های موردنظر را انتخاب کن؛ حداکثر ۱۲ لبه در هر محاسبه."
+                        color: window.muted
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 11
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: "انتخاب‌شده: " + window.multiEdgeSelection.length
+                        color: window.gold
+                        font.bold: true
+                    }
+                    ListView {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        spacing: 2
+                        model: meshView.edgeCount
+                        delegate: CheckDelegate {
+                            required property int index
+                            width: ListView.view.width
+                            text: "لبه شماره " + (index + 1)
+                            checked: window.multiEdgeSelection.indexOf(index) >= 0
+                            onToggled: window.toggleMultiEdge(index, checked)
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Button {
+                            Layout.fillWidth: true
+                            text: "محاسبه فاصله‌ها"
+                            enabled: window.multiEdgeSelection.length >= 2
+                            highlighted: true
+                            onClicked: window.calculateMultiEdgeMeasurements()
+                        }
+                        Button {
+                            Layout.fillWidth: true
+                            text: "بستن"
+                            onClicked: multiEdgePickerDialog.close()
+                        }
+                    }
+                }
+                background: Rectangle {
+                    color: "#20262D"
+                    radius: 14
+                    border.color: window.gold
+                }
+            }
+
+            Dialog {
+                id: multiEdgeResultDialog
+                modal: true
+                anchors.centerIn: parent
+                width: Math.min(window.width - 28, 440)
+                height: Math.min(window.height - 80, 620)
+                title: "نتایج اندازه‌گیری چندلبه"
+                standardButtons: Dialog.Close
+                contentItem: ColumnLayout {
+                    spacing: 8
+                    Text {
+                        Layout.fillWidth: true
+                        text: window.multiEdgeSummary
+                        color: window.gold
+                        font.pixelSize: 11
+                        font.bold: true
+                        wrapMode: Text.WordWrap
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: "برای برجسته‌کردن دو لبه، روی ردیف فاصله ضربه بزن."
+                        color: window.muted
+                        font.pixelSize: 10
+                    }
+                    ListView {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        spacing: 3
+                        model: window.multiEdgeResults
+                        delegate: ItemDelegate {
+                            required property int index
+                            width: ListView.view.width
+                            text: "لبه " + (window.multiEdgeResults[index].firstIndex + 1)
+                                  + " ↔ لبه " + (window.multiEdgeResults[index].secondIndex + 1)
+                                  + "     " + Number(window.multiEdgeResults[index].distanceMm).toFixed(3) + " mm"
+                            onClicked: window.highlightMultiEdgeResult(window.multiEdgeResults[index])
+                            background: Rectangle {
+                                radius: 8
+                                color: parent.down ? "#39434D" : "#182028"
+                                border.color: window.line
+                            }
+                            contentItem: Text {
+                                text: parent.text
+                                color: "#E8E9EA"
+                                font.pixelSize: 11
+                                verticalAlignment: Text.AlignVCenter
+                                leftPadding: 8
+                                rightPadding: 8
+                            }
+                        }
+                    }
+                    Button {
+                        Layout.fillWidth: true
+                        text: "بازگشت به انتخاب لبه‌ها"
+                        onClicked: {
+                            multiEdgeResultDialog.close()
+                            multiEdgePickerDialog.open()
+                        }
+                    }
+                }
+                background: Rectangle {
+                    color: "#20262D"
+                    radius: 14
+                    border.color: window.gold
                 }
             }
 
