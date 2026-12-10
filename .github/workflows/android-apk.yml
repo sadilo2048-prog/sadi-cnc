@@ -182,7 +182,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p app-artifact
-          gh run download 48420101227 --name sadi-cnc-android-arm64-16kb --dir app-artifact
+          APK_RUN_ID="$(gh run list --workflow android-apk.yml --branch feature/restore-step-import-16kb --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          if [ -z "$APK_RUN_ID" ] || [ "$APK_RUN_ID" = "null" ]; then
+            echo "No successful feature-branch APK build is available for this test."
+            exit 1
+          fi
+          gh run download "$APK_RUN_ID" --name sadi-cnc-android-arm64-16kb --dir app-artifact
           APK_PATH="$(find app-artifact -type f -name '*.apk' -print -quit)"
           test -n "$APK_PATH"
           echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
@@ -314,7 +319,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p app-artifact
-          gh run download 48420101227 --name sadi-cnc-android-arm64-16kb --dir app-artifact
+          APK_RUN_ID="$(gh run list --workflow android-apk.yml --branch feature/restore-step-import-16kb --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          if [ -z "$APK_RUN_ID" ] || [ "$APK_RUN_ID" = "null" ]; then
+            echo "No successful feature-branch APK build is available for this test."
+            exit 1
+          fi
+          gh run download "$APK_RUN_ID" --name sadi-cnc-android-arm64-16kb --dir app-artifact
           APK_PATH="$(find app-artifact -type f -name '*.apk' -print -quit)"
           test -n "$APK_PATH"
           echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
@@ -429,7 +439,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p app-artifact
-          gh run download 48420101227 --name sadi-cnc-android-arm64-16kb --dir app-artifact
+          APK_RUN_ID="$(gh run list --workflow android-apk.yml --branch feature/restore-step-import-16kb --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          if [ -z "$APK_RUN_ID" ] || [ "$APK_RUN_ID" = "null" ]; then
+            echo "No successful feature-branch APK build is available for this test."
+            exit 1
+          fi
+          gh run download "$APK_RUN_ID" --name sadi-cnc-android-arm64-16kb --dir app-artifact
           APK_PATH="$(find app-artifact -type f -name '*.apk' -print -quit)"
           test -n "$APK_PATH"
           echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
