@@ -178,6 +178,7 @@ ApplicationWindow {
         activeProjectName = project.name
         activeCreatedAt = project.createdAt
         activeUpdatedAt = project.updatedAt
+        projectStore.setLastOpenedProject(project.id)
     }
 
     function restoreProjectModel(project) {
@@ -212,7 +213,19 @@ ApplicationWindow {
         id: projectsModel
     }
 
-    Component.onCompleted: refreshProjects()
+    Component.onCompleted: {
+        refreshProjects()
+        const lastProjectId = projectStore.lastOpenedProjectId()
+        if (lastProjectId.length > 0) {
+            Qt.callLater(function() {
+                const project = projectStore.openProject(lastProjectId)
+                if (project && project.id) {
+                    setActiveProject(project)
+                    restoreProjectModel(project)
+                }
+            })
+        }
+    }
 
     Shortcut {
         sequence: Qt.Key_Back
