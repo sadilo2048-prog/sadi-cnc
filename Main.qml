@@ -1101,8 +1101,14 @@ ApplicationWindow {
 
             Dialog {
                 id: multiEdgePickerDialog
+                // Render the picker in the application overlay, not inside the
+                // scrolling viewer content item. This keeps its touch surface
+                // independent from viewerScroll and prevents parent clipping.
+                parent: Overlay.overlay
                 modal: true
-                anchors.centerIn: parent
+                focus: true
+                anchors.centerIn: Overlay.overlay
+                closePolicy: Popup.CloseOnEscape
                 width: Math.min(window.width - 28, 420)
                 height: Math.min(window.height - 80, 600)
                 title: "انتخاب چند لبه"
