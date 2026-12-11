@@ -30,6 +30,7 @@ ApplicationWindow {
     property var multiEdgeSelection: []
     property var multiEdgeResults: []
     property string multiEdgeSummary: ""
+    property string multiEdgeScrollEvent: "هنوز حرکت لمسی ثبت نشده است."
     property string measurementStatus: ""
     property string measurementResult: ""
     property string selectionHint: ""
@@ -1128,6 +1129,63 @@ ApplicationWindow {
                         color: window.gold
                         font.bold: true
                     }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 58
+                        radius: 7
+                        color: "#11171D"
+                        border.color: window.line
+                        Column {
+                            anchors.fill: parent
+                            anchors.margins: 6
+                            spacing: 3
+                            Text {
+                                width: parent.width
+                                text: "ردیف‌ها: " + multiEdgeOptionsList.count
+                                      + "  |  پنجره: " + Math.round(multiEdgeOptionsList.height) + "px"
+                                      + "  |  محتوا: " + Math.round(multiEdgeOptionsList.contentHeight) + "px"
+                                color: "#E8E9EA"
+                                font.pixelSize: 10
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                width: parent.width
+                                text: "موقعیت: " + Math.round(multiEdgeOptionsList.contentY)
+                                      + "  |  حرکت: " + (multiEdgeOptionsList.dragging ? "کشیدن" :
+                                                          multiEdgeOptionsList.flicking ? "شتاب" :
+                                                          multiEdgeOptionsList.moving ? "درحال حرکت" : "متوقف")
+                                      + "  |  رویداد: " + window.multiEdgeScrollEvent
+                                color: window.gold
+                                font.pixelSize: 9
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Button {
+                            Layout.fillWidth: true
+                            implicitHeight: 30
+                            text: "آزمایش بالا"
+                            onClicked: {
+                                multiEdgeOptionsList.contentY = Math.max(0,
+                                    multiEdgeOptionsList.contentY - Math.max(80, multiEdgeOptionsList.height * 0.7))
+                                window.multiEdgeScrollEvent = "دکمه بالا لمس شد"
+                            }
+                        }
+                        Button {
+                            Layout.fillWidth: true
+                            implicitHeight: 30
+                            text: "آزمایش پایین"
+                            onClicked: {
+                                multiEdgeOptionsList.contentY = Math.min(
+                                    Math.max(0, multiEdgeOptionsList.contentHeight - multiEdgeOptionsList.height),
+                                    multiEdgeOptionsList.contentY + Math.max(80, multiEdgeOptionsList.height * 0.7))
+                                window.multiEdgeScrollEvent = "دکمه پایین لمس شد"
+                            }
+                        }
+                    }
                     ListView {
                         id: multiEdgeOptionsList
                         Layout.fillWidth: true
@@ -1144,6 +1202,16 @@ ApplicationWindow {
                         reuseItems: true
                         spacing: 2
                         model: meshView.edgeCount
+                        onMovementStarted: window.multiEdgeScrollEvent = "شروع حرکت فهرست"
+                        onMovementEnded: window.multiEdgeScrollEvent = "پایان حرکت فهرست"
+                        onDraggingChanged: {
+                            if (dragging)
+                                window.multiEdgeScrollEvent = "رویداد کشیدن انگشت دریافت شد"
+                        }
+                        onContentYChanged: {
+                            if (contentY > 0)
+                                window.multiEdgeScrollEvent = "موقعیت محتوا تغییر کرد"
+                        }
                         ScrollBar.vertical: ScrollBar {
                             policy: ScrollBar.AlwaysOn
                             width: 5
