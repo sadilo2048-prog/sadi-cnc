@@ -1216,18 +1216,31 @@ ApplicationWindow {
                             policy: ScrollBar.AlwaysOn
                             width: 5
                         }
-                        delegate: ItemDelegate {
+                        delegate: Rectangle {
                             required property int index
                             readonly property bool selected: window.multiEdgeSelection.indexOf(index) >= 0
                             readonly property bool canSelect: selected || window.multiEdgeSelection.length < 12
                             width: ListView.view.width
-                            implicitHeight: 42
-                            enabled: canSelect
-                            highlighted: selected
-                            padding: 8
-                            onClicked: window.toggleMultiEdge(index, !selected)
+                            height: 42
+                            radius: 7
+                            color: selected ? "#343126" : "#182028"
+                            border.color: selected ? window.gold : window.line
+                            opacity: canSelect ? 1.0 : 0.48
 
-                            contentItem: RowLayout {
+                            // TapHandler keeps taps passive so the parent ListView/Flickable
+                            // can take over the same touch sequence once the finger drags.
+                            TapHandler {
+                                gesturePolicy: TapHandler.DragThreshold
+                                onTapped: {
+                                    if (canSelect)
+                                        window.toggleMultiEdge(index, !selected)
+                                }
+                            }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
                                 spacing: 10
                                 Text {
                                     Layout.fillWidth: true
@@ -1250,12 +1263,6 @@ ApplicationWindow {
                                         font.bold: true
                                     }
                                 }
-                            }
-                            background: Rectangle {
-                                radius: 7
-                                color: selected ? "#343126" : "#182028"
-                                border.color: selected ? window.gold : window.line
-                                opacity: canSelect ? 1.0 : 0.48
                             }
                         }
                     }
