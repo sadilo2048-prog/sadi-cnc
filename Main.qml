@@ -1228,11 +1228,14 @@ ApplicationWindow {
                             border.color: selected ? window.gold : window.line
                             opacity: canSelect ? 1.0 : 0.48
 
-                            // TapHandler keeps taps passive so the parent ListView/Flickable
-                            // can take over the same touch sequence once the finger drags.
-                            TapHandler {
-                                gesturePolicy: TapHandler.DragThreshold
-                                onTapped: {
+                            // MouseArea uses Qt Quick's documented child-to-Flickable
+                            // gesture stealing: taps select; vertical drags are handed to ListView.
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton
+                                preventStealing: false
+                                propagateComposedEvents: true
+                                onClicked: {
                                     if (canSelect)
                                         window.toggleMultiEdge(index, !selected)
                                 }
