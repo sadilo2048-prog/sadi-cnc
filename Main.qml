@@ -809,6 +809,7 @@ ApplicationWindow {
             interactive: !modelTapHandler.pressed
                          && !edgePickerPopup.visible
                          && !multiEdgePickerDialog.visible
+                         && !multiEdgeResultDialog.visible
 
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
 
@@ -1291,8 +1292,10 @@ ApplicationWindow {
 
             Dialog {
                 id: multiEdgeResultDialog
+                parent: Overlay.overlay
                 modal: true
-                anchors.centerIn: parent
+                anchors.centerIn: Overlay.overlay
+                focus: true
                 width: Math.min(window.width - 28, 440)
                 height: Math.min(window.height - 80, 620)
                 title: "نتایج اندازه‌گیری چندلبه"
@@ -1317,6 +1320,15 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
+                        interactive: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        flickableDirection: Flickable.VerticalFlick
+                        maximumFlickVelocity: 4200
+                        flickDeceleration: 1800
+                        cacheBuffer: 1200
+                        ScrollBar.vertical: ScrollBar {
+                            policy: ScrollBar.AsNeeded
+                        }
                         spacing: 3
                         model: window.multiEdgeResults
                         delegate: ItemDelegate {
