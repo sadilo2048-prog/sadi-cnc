@@ -1151,11 +1151,7 @@ ApplicationWindow {
                             }
                             Text {
                                 width: parent.width
-                                text: "موقعیت: " + Math.round(multiEdgeOptionsList.contentY)
-                                      + "  |  حرکت: " + (multiEdgeOptionsList.dragging ? "کشیدن" :
-                                                          multiEdgeOptionsList.flicking ? "شتاب" :
-                                                          multiEdgeOptionsList.moving ? "درحال حرکت" : "متوقف")
-                                      + "  |  رویداد: " + window.multiEdgeScrollEvent
+                                text: "برای پیمایش، انگشت را روی فهرست به بالا یا پایین بکشید."
                                 color: window.gold
                                 font.pixelSize: 9
                                 elide: Text.ElideRight
@@ -1208,10 +1204,6 @@ ApplicationWindow {
                         onDraggingChanged: {
                             if (dragging)
                                 window.multiEdgeScrollEvent = "رویداد کشیدن انگشت دریافت شد"
-                        }
-                        onContentYChanged: {
-                            if (contentY > 0)
-                                window.multiEdgeScrollEvent = "موقعیت محتوا تغییر کرد"
                         }
                         ScrollBar.vertical: ScrollBar {
                             policy: ScrollBar.AlwaysOn
