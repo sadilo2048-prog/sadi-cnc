@@ -1141,7 +1141,7 @@ ApplicationWindow {
                         boundsBehavior: Flickable.StopAtBounds
                         maximumFlickVelocity: 6200
                         flickDeceleration: 2600
-                        cacheBuffer: 84
+                        cacheBuffer: 168
                         reuseItems: true
                         spacing: 2
                         model: meshView.edgeCount
@@ -1176,45 +1176,40 @@ ApplicationWindow {
                             border.color: selected ? window.gold : window.line
                             opacity: canSelect ? 1.0 : 0.48
 
-                            // MouseArea uses Qt Quick's documented child-to-Flickable
-                            // gesture stealing: taps select; vertical drags are handed to ListView.
+                            // Keep each recycled row intentionally flat and cheap to render.
                             MouseArea {
                                 anchors.fill: parent
                                 acceptedButtons: Qt.LeftButton
                                 preventStealing: false
-                                propagateComposedEvents: true
                                 onClicked: {
                                     if (canSelect)
                                         window.toggleMultiEdge(index, !selected)
                                 }
                             }
 
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 10
-                                spacing: 10
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: "لبه شماره " + (index + 1)
-                                    color: selected ? window.gold : "#E8E9EA"
-                                    font.pixelSize: 13
-                                }
-                                Rectangle {
-                                    width: 20
-                                    height: 20
-                                    radius: 5
-                                    color: selected ? window.gold : "transparent"
-                                    border.color: selected ? window.gold : window.muted
-                                    border.width: 1
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: selected ? "✓" : ""
-                                        color: "#171D24"
-                                        font.pixelSize: 14
-                                        font.bold: true
-                                    }
-                                }
+                            Text {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 12
+                                anchors.right: selectedMark.left
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "لبه شماره " + (index + 1)
+                                color: selected ? window.gold : "#E8E9EA"
+                                font.pixelSize: 13
+                                elide: Text.ElideRight
+                            }
+
+                            Text {
+                                id: selectedMark
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 22
+                                horizontalAlignment: Text.AlignHCenter
+                                text: selected ? "✓" : "○"
+                                color: selected ? window.gold : window.muted
+                                font.pixelSize: selected ? 16 : 13
+                                font.bold: selected
                             }
                         }
                     }
