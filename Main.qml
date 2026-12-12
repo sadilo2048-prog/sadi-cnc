@@ -30,7 +30,6 @@ ApplicationWindow {
     property var multiEdgeSelection: []
     property var multiEdgeResults: []
     property string multiEdgeSummary: ""
-    property string multiEdgeScrollEvent: "هنوز حرکت لمسی ثبت نشده است."
     property string measurementStatus: ""
     property string measurementResult: ""
     property string selectionHint: ""
@@ -1130,59 +1129,6 @@ ApplicationWindow {
                         color: window.gold
                         font.bold: true
                     }
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 58
-                        radius: 7
-                        color: "#11171D"
-                        border.color: window.line
-                        Column {
-                            anchors.fill: parent
-                            anchors.margins: 6
-                            spacing: 3
-                            Text {
-                                width: parent.width
-                                text: "ردیف‌ها: " + multiEdgeOptionsList.count
-                                      + "  |  پنجره: " + Math.round(multiEdgeOptionsList.height) + "px"
-                                      + "  |  محتوا: " + Math.round(multiEdgeOptionsList.contentHeight) + "px"
-                                color: "#E8E9EA"
-                                font.pixelSize: 10
-                                elide: Text.ElideRight
-                            }
-                            Text {
-                                width: parent.width
-                                text: "برای پیمایش، انگشت را روی فهرست به بالا یا پایین بکشید."
-                                color: window.gold
-                                font.pixelSize: 9
-                                elide: Text.ElideRight
-                            }
-                        }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        Button {
-                            Layout.fillWidth: true
-                            implicitHeight: 30
-                            text: "آزمایش بالا"
-                            onClicked: {
-                                multiEdgeOptionsList.contentY = Math.max(0,
-                                    multiEdgeOptionsList.contentY - Math.max(80, multiEdgeOptionsList.height * 0.7))
-                                window.multiEdgeScrollEvent = "دکمه بالا لمس شد"
-                            }
-                        }
-                        Button {
-                            Layout.fillWidth: true
-                            implicitHeight: 30
-                            text: "آزمایش پایین"
-                            onClicked: {
-                                multiEdgeOptionsList.contentY = Math.min(
-                                    Math.max(0, multiEdgeOptionsList.contentHeight - multiEdgeOptionsList.height),
-                                    multiEdgeOptionsList.contentY + Math.max(80, multiEdgeOptionsList.height * 0.7))
-                                window.multiEdgeScrollEvent = "دکمه پایین لمس شد"
-                            }
-                        }
-                    }
                     ListView {
                         id: multiEdgeOptionsList
                         Layout.fillWidth: true
@@ -1193,21 +1139,31 @@ ApplicationWindow {
                         interactive: true
                         flickableDirection: Flickable.VerticalFlick
                         boundsBehavior: Flickable.StopAtBounds
-                        maximumFlickVelocity: 5000
-                        flickDeceleration: 1400
-                        cacheBuffer: 520
+                        maximumFlickVelocity: 6200
+                        flickDeceleration: 2600
+                        cacheBuffer: 84
                         reuseItems: true
                         spacing: 2
                         model: meshView.edgeCount
-                        onMovementStarted: window.multiEdgeScrollEvent = "شروع حرکت فهرست"
-                        onMovementEnded: window.multiEdgeScrollEvent = "پایان حرکت فهرست"
-                        onDraggingChanged: {
-                            if (dragging)
-                                window.multiEdgeScrollEvent = "رویداد کشیدن انگشت دریافت شد"
-                        }
                         ScrollBar.vertical: ScrollBar {
+                            id: multiEdgePickerScrollBar
                             policy: ScrollBar.AlwaysOn
-                            width: 5
+                            interactive: true
+                            minimumSize: 0.10
+                            width: pressed ? 22 : 14
+                            Behavior on width {
+                                NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
+                            }
+                            background: Rectangle {
+                                radius: width / 2
+                                color: "#10161D"
+                                opacity: 0.65
+                            }
+                            contentItem: Rectangle {
+                                radius: width / 2
+                                color: multiEdgePickerScrollBar.pressed ? window.gold : "#AEB8C2"
+                                opacity: multiEdgePickerScrollBar.pressed ? 1.0 : 0.88
+                            }
                         }
                         delegate: Rectangle {
                             required property int index
@@ -1318,33 +1274,55 @@ ApplicationWindow {
                         interactive: true
                         boundsBehavior: Flickable.StopAtBounds
                         flickableDirection: Flickable.VerticalFlick
-                        maximumFlickVelocity: 4200
-                        flickDeceleration: 1800
-                        cacheBuffer: 1200
+                        maximumFlickVelocity: 6200
+                        flickDeceleration: 2600
+                        cacheBuffer: 96
+                        reuseItems: true
                         ScrollBar.vertical: ScrollBar {
-                            policy: ScrollBar.AsNeeded
+                            id: multiEdgeResultScrollBar
+                            policy: ScrollBar.AlwaysOn
+                            interactive: true
+                            minimumSize: 0.10
+                            width: pressed ? 22 : 14
+                            Behavior on width {
+                                NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
+                            }
+                            background: Rectangle {
+                                radius: width / 2
+                                color: "#10161D"
+                                opacity: 0.65
+                            }
+                            contentItem: Rectangle {
+                                radius: width / 2
+                                color: multiEdgeResultScrollBar.pressed ? window.gold : "#AEB8C2"
+                                opacity: multiEdgeResultScrollBar.pressed ? 1.0 : 0.88
+                            }
                         }
                         spacing: 3
                         model: window.multiEdgeResults
-                        delegate: ItemDelegate {
+                        delegate: Rectangle {
                             required property int index
                             width: ListView.view.width
-                            text: "لبه " + (window.multiEdgeResults[index].firstIndex + 1)
-                                  + " ↔ لبه " + (window.multiEdgeResults[index].secondIndex + 1)
-                                  + "     " + Number(window.multiEdgeResults[index].distanceMm).toFixed(3) + " mm"
-                            onClicked: window.highlightMultiEdgeResult(window.multiEdgeResults[index])
-                            background: Rectangle {
-                                radius: 8
-                                color: parent.down ? "#39434D" : "#182028"
-                                border.color: window.line
-                            }
-                            contentItem: Text {
-                                text: parent.text
+                            height: 46
+                            radius: 8
+                            color: resultRowMouse.pressed ? "#39434D" : "#182028"
+                            border.color: window.line
+                            Text {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                text: "لبه " + (window.multiEdgeResults[index].firstIndex + 1)
+                                      + " ↔ لبه " + (window.multiEdgeResults[index].secondIndex + 1)
+                                      + "     " + Number(window.multiEdgeResults[index].distanceMm).toFixed(3) + " mm"
                                 color: "#E8E9EA"
                                 font.pixelSize: 11
                                 verticalAlignment: Text.AlignVCenter
-                                leftPadding: 8
-                                rightPadding: 8
+                                elide: Text.ElideRight
+                            }
+                            MouseArea {
+                                id: resultRowMouse
+                                anchors.fill: parent
+                                onClicked: window.highlightMultiEdgeResult(window.multiEdgeResults[index])
                             }
                         }
                     }
