@@ -28,6 +28,7 @@ ApplicationWindow {
     property bool viewerFullscreen: true
     property var measurementStart: ({})
     property var multiEdgeSelection: []
+    property bool calculateMultiEdgeAfterClose: false
     property var multiEdgeResults: []
     property string multiEdgeSummary: ""
     property string measurementStatus: ""
@@ -1176,8 +1177,18 @@ ApplicationWindow {
                 title: "انتخاب چند لبه"
                 standardButtons: Dialog.NoButton
                 onOpened: {
+                    window.calculateMultiEdgeAfterClose = false
                     window.resetUiLatencyDiagnostics()
                     window.initializeMultiEdgePickerModel()
+                }
+                // Do not run geometry work while the picker is visible.
+                // Start only after the modal has fully closed and the UI has
+                // returned to the viewer event loop.
+                onClosed: {
+                    if (window.calculateMultiEdgeAfterClose) {
+                        window.calculateMultiEdgeAfterClose = false
+                        Qt.callLater(window.calculateMultiEdgeMeasurements)
+                    }
                 }
                 contentItem: ColumnLayout {
                     spacing: 8
@@ -1277,15 +1288,21 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Button {
                             Layout.fillWidth: true
-                            text: "محاسبه فاصله‌ها"
+                            text: "بستن و محاسبه"
                             enabled: window.multiEdgeSelection.length >= 2
                             highlighted: true
-                            onClicked: window.calculateMultiEdgeMeasurements()
+                            onClicked: {
+                                window.calculateMultiEdgeAfterClose = true
+                                multiEdgePickerDialog.close()
+                            }
                         }
                         Button {
                             Layout.fillWidth: true
-                            text: "بستن"
-                            onClicked: multiEdgePickerDialog.close()
+                            text: "بستن بدون محاسبه"
+                            onClicked: {
+                                window.calculateMultiEdgeAfterClose = false
+                                multiEdgePickerDialog.close()
+                            }
                         }
                     }
                 }
