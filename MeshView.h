@@ -57,6 +57,7 @@ public:
     void setPanY(qreal value);
 
     Q_INVOKABLE void resetView();
+    Q_INVOKABLE void setViewTransform(qreal zoom, qreal panX, qreal panY);
     Q_INVOKABLE void setMesh(const QVariantList &flatVertices);
     Q_INVOKABLE void setEdges(const QVariantList &edgePolylines);
     Q_INVOKABLE void clearMesh();
