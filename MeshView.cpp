@@ -149,6 +149,7 @@ void MeshView::setMesh(const QVariantList &flatVertices)
         return;
 
     m_meshVertices = std::move(vertices);
+    rebuildGeometryCache();
     m_selectedTriangle = -1;
     m_selectedEdge = -1;
     resetView();
@@ -174,9 +175,51 @@ void MeshView::setEdges(const QVariantList &edgePolylines)
     }
     m_selectedEdge = -1;
     m_highlightedEdges.clear();
+    rebuildGeometryCache();
     update();
     emit modelChanged();
     emit selectionChanged();
+}
+
+void MeshView::rebuildGeometryCache()
+{
+    m_normalizedMeshVertices.clear();
+    m_normalizedEdges.clear();
+    if (m_meshVertices.isEmpty()) {
+        m_meshMidpoint = {};
+        m_meshFitScale = 1.0;
+        return;
+    }
+
+    QVector3D minimum = m_meshVertices.first();
+    QVector3D maximum = minimum;
+    for (const QVector3D &point : m_meshVertices) {
+        minimum.setX(std::min(minimum.x(), point.x()));
+        minimum.setY(std::min(minimum.y(), point.y()));
+        minimum.setZ(std::min(minimum.z(), point.z()));
+        maximum.setX(std::max(maximum.x(), point.x()));
+        maximum.setY(std::max(maximum.y(), point.y()));
+        maximum.setZ(std::max(maximum.z(), point.z()));
+    }
+
+    m_meshMidpoint = (minimum + maximum) * 0.5f;
+    const QVector3D extent = maximum - minimum;
+    const qreal largestExtent = std::max<qreal>(
+        0.001, std::max({qreal(extent.x()), qreal(extent.y()), qreal(extent.z())}));
+    m_meshFitScale = 2.5 / largestExtent;
+
+    m_normalizedMeshVertices.reserve(m_meshVertices.size());
+    for (const QVector3D &point : m_meshVertices)
+        m_normalizedMeshVertices.append((point - m_meshMidpoint) * float(m_meshFitScale));
+
+    m_normalizedEdges.reserve(m_edges.size());
+    for (const auto &edge : m_edges) {
+        QVector<QVector3D> normalizedEdge;
+        normalizedEdge.reserve(edge.size());
+        for (const QVector3D &point : edge)
+            normalizedEdge.append((point - m_meshMidpoint) * float(m_meshFitScale));
+        m_normalizedEdges.append(std::move(normalizedEdge));
+    }
 }
 
 void MeshView::clearMesh()
@@ -185,6 +228,8 @@ void MeshView::clearMesh()
         return;
     m_meshVertices.clear();
     m_edges.clear();
+    m_normalizedMeshVertices.clear();
+    m_normalizedEdges.clear();
     m_selectedTriangle = -1;
     m_selectedEdge = -1;
     m_highlightedEdges.clear();
@@ -262,28 +307,12 @@ int MeshView::pickEdgeAt(qreal x, qreal y)
     }
 
     // Rebuild the same model normalization and camera transform used by paint().
-    QVector3D lo = m_meshVertices.first(), hi = lo;
-    for (const QVector3D &point : m_meshVertices) {
-        lo.setX(std::min(lo.x(), point.x()));
-        lo.setY(std::min(lo.y(), point.y()));
-        lo.setZ(std::min(lo.z(), point.z()));
-        hi.setX(std::max(hi.x(), point.x()));
-        hi.setY(std::max(hi.y(), point.y()));
-        hi.setZ(std::max(hi.z(), point.z()));
-    }
 
-    const QVector3D midpoint = (lo + hi) * 0.5f;
-    const QVector3D extent = hi - lo;
-    const qreal largest = std::max<qreal>(
-        0.001, std::max({qreal(extent.x()), qreal(extent.y()), qreal(extent.z())}));
-    const qreal fitScale = 2.5 / largest;
     const qreal screenScale = std::min(width(), height()) * 0.92 * m_zoomFactor;
     const QPointF screenCenter(width() * 0.5 + m_panX, height() * 0.49 + m_panY);
 
     auto toCamera = [&](const QVector3D &point) {
-        const QVector3D normalizedPoint = (point - midpoint) * float(fitScale);
-        return rotatePoint({normalizedPoint.x(), normalizedPoint.y(), normalizedPoint.z()},
-                           m_rotationX, m_rotationY);
+        return rotatePoint({point.x(), point.y(), point.z()}, m_rotationX, m_rotationY);
     };
 
     // Invert the perspective camera into a 3D ray through the touched pixel.
@@ -323,10 +352,10 @@ int MeshView::pickEdgeAt(qreal x, qreal y)
     // Find the first actual surface hit. This prevents a hidden back-side edge
     // from winning merely because its 2D projection is close to the finger.
     qreal firstSurfaceHit = std::numeric_limits<qreal>::max();
-    for (qsizetype i = 0; i + 2 < m_meshVertices.size(); i += 3) {
-        const Vec3 a = toCamera(m_meshVertices.at(i));
-        const Vec3 b = toCamera(m_meshVertices.at(i + 1));
-        const Vec3 c = toCamera(m_meshVertices.at(i + 2));
+    for (qsizetype i = 0; i + 2 < m_normalizedMeshVertices.size(); i += 3) {
+        const Vec3 a = toCamera(m_normalizedMeshVertices.at(i));
+        const Vec3 b = toCamera(m_normalizedMeshVertices.at(i + 1));
+        const Vec3 c = toCamera(m_normalizedMeshVertices.at(i + 2));
         qreal hitT = 0.0;
         if (rayTriangleHit(a, b, c, &hitT))
             firstSurfaceHit = std::min(firstSurfaceHit, hitT);
@@ -336,8 +365,8 @@ int MeshView::pickEdgeAt(qreal x, qreal y)
     qreal bestScore = std::numeric_limits<qreal>::max();
     int selected = -1;
 
-    for (int edgeIndex = 0; edgeIndex < m_edges.size(); ++edgeIndex) {
-        const auto &points = m_edges.at(edgeIndex);
+    for (int edgeIndex = 0; edgeIndex < m_normalizedEdges.size(); ++edgeIndex) {
+        const auto &points = m_normalizedEdges.at(edgeIndex);
         for (qsizetype i = 0; i + 1 < points.size(); ++i) {
             const Vec3 a = toCamera(points.at(i));
             const Vec3 b = toCamera(points.at(i + 1));
@@ -404,25 +433,17 @@ int MeshView::pickEdgeAt(qreal x, qreal y)
 int MeshView::pickTriangleAt(qreal x, qreal y)
 {
     if (m_meshVertices.isEmpty() || width() < 2 || height() < 2) return -1;
-    QVector3D lo=m_meshVertices.first(), hi=lo;
-    for (const auto &p:m_meshVertices) {
-        lo.setX(std::min(lo.x(),p.x())); lo.setY(std::min(lo.y(),p.y())); lo.setZ(std::min(lo.z(),p.z()));
-        hi.setX(std::max(hi.x(),p.x())); hi.setY(std::max(hi.y(),p.y())); hi.setZ(std::max(hi.z(),p.z()));
-    }
-    const QVector3D mid=(lo+hi)*0.5f, ext=hi-lo;
-    const qreal largest=std::max<qreal>(0.001,std::max({qreal(ext.x()),qreal(ext.y()),qreal(ext.z())}));
-    const qreal fit=2.5/largest, scale=std::min(width(),height())*0.92*m_zoomFactor;
+    const qreal scale=std::min(width(),height())*0.92*m_zoomFactor;
     const QPointF center(width()*0.5+m_panX,height()*0.49+m_panY);
     auto project=[&](const QVector3D &p,qreal *depth) {
-        const QVector3D n=(p-mid)*float(fit);
-        const Vec3 r=rotatePoint({n.x(),n.y(),n.z()},m_rotationX,m_rotationY);
+        const Vec3 r=rotatePoint({p.x(),p.y(),p.z()},m_rotationX,m_rotationY);
         *depth=std::max<qreal>(1.0,5.2-r.z);
         return QPointF(center.x()+r.x*scale/ *depth,center.y()-r.y*scale/ *depth);
     };
     auto edge=[](const QPointF&a,const QPointF&b,const QPointF&p){return (p.x()-a.x())*(b.y()-a.y())-(p.y()-a.y())*(b.x()-a.x());};
     const QPointF p(x,y); qreal nearest=std::numeric_limits<qreal>::max(); int found=-1;
-    for(qsizetype i=0;i+2<m_meshVertices.size();i+=3) {
-        qreal da,db,dc; const auto a=project(m_meshVertices[i],&da), b=project(m_meshVertices[i+1],&db), d=project(m_meshVertices[i+2],&dc);
+    for(qsizetype i=0;i+2<m_normalizedMeshVertices.size();i+=3) {
+        qreal da,db,dc; const auto a=project(m_normalizedMeshVertices[i],&da), b=project(m_normalizedMeshVertices[i+1],&db), d=project(m_normalizedMeshVertices[i+2],&dc);
         const qreal area=edge(a,b,d); if(qAbs(area)<0.0001) continue;
         const qreal wa=edge(b,d,p)/area, wb=edge(d,a,p)/area, wc=edge(a,b,p)/area;
         if(wa>=-0.002 && wb>=-0.002 && wc>=-0.002) {
@@ -476,30 +497,15 @@ void MeshView::paint(QPainter *painter)
     }
 
     if (!m_meshVertices.isEmpty()) {
-        QVector3D minimum = m_meshVertices.first();
-        QVector3D maximum = m_meshVertices.first();
-        for (const QVector3D &point : m_meshVertices) {
-            minimum.setX(std::min(minimum.x(), point.x()));
-            minimum.setY(std::min(minimum.y(), point.y()));
-            minimum.setZ(std::min(minimum.z(), point.z()));
-            maximum.setX(std::max(maximum.x(), point.x()));
-            maximum.setY(std::max(maximum.y(), point.y()));
-            maximum.setZ(std::max(maximum.z(), point.z()));
-        }
 
-        const QVector3D midpoint = (minimum + maximum) * 0.5f;
-        const QVector3D extent = maximum - minimum;
-        const qreal largestExtent = std::max<qreal>(
-            0.001, std::max({qreal(extent.x()), qreal(extent.y()), qreal(extent.z())}));
-        const qreal fitScale = 2.5 / largestExtent;
         const Vec3 light = normalized({-0.45, 0.8, 0.65});
 
         QVector<MeshFace> faces;
         faces.reserve(m_meshVertices.size() / 3);
-        for (qsizetype i = 0; i + 2 < m_meshVertices.size(); i += 3) {
+        for (qsizetype i = 0; i + 2 < m_normalizedMeshVertices.size(); i += 3) {
             std::array<Vec3, 3> points;
             for (int j = 0; j < 3; ++j) {
-                const QVector3D p = (m_meshVertices.at(i + j) - midpoint) * float(fitScale);
+                const QVector3D &p = m_normalizedMeshVertices.at(i + j);
                 points[static_cast<size_t>(j)] = {p.x(), p.y(), p.z()};
             }
 
@@ -531,11 +537,10 @@ void MeshView::paint(QPainter *painter)
         }
 
         auto projectEdgePoint = [&](const QVector3D &point) {
-            const QVector3D normalizedPoint = (point - midpoint) * float(fitScale);
-            return project({normalizedPoint.x(), normalizedPoint.y(), normalizedPoint.z()});
+            return project({point.x(), point.y(), point.z()});
         };
-        for (int edgeIndex = 0; edgeIndex < m_edges.size(); ++edgeIndex) {
-            const auto &points = m_edges.at(edgeIndex);
+        for (int edgeIndex = 0; edgeIndex < m_normalizedEdges.size(); ++edgeIndex) {
+            const auto &points = m_normalizedEdges.at(edgeIndex);
             if (points.size() < 2)
                 continue;
             QPainterPath edgePath;
