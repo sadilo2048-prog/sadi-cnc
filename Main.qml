@@ -1207,7 +1207,9 @@ ApplicationWindow {
                         boundsBehavior: Flickable.StopAtBounds
                         maximumFlickVelocity: 6200
                         flickDeceleration: 2600
-                        cacheBuffer: 168
+                        // Keep a modest pool of delegates ready so fast
+                        // flings do not repeatedly create/destroy touch rows.
+                        cacheBuffer: 720
                         reuseItems: true
                         spacing: 2
                         model: multiEdgePickerModel
@@ -1271,10 +1273,15 @@ ApplicationWindow {
                                 font.bold: selected
                             }
 
-                            // TapHandler keeps taps local while allowing ListView
-                            // to own vertical drag gestures for smooth scrolling.
-                            TapHandler {
-                                onTapped: window.toggleMultiEdge(index, !selected)
+                            // MouseArea provides a direct Android touch/click path.
+                            // Flickable can still take over a vertical drag because
+                            // preventStealing remains false; a stationary touch toggles
+                            // only this row and does no geometry calculation.
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton
+                                preventStealing: false
+                                onClicked: window.toggleMultiEdge(index, !selected)
                             }
                         }
                     }
