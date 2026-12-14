@@ -69,6 +69,11 @@ struct MeshFace {
 MeshView::MeshView(QQuickItem *parent)
     : QQuickPaintedItem(parent)
 {
+    // Render the painted 3D viewport into an OpenGL framebuffer when the
+    // active Qt Quick backend supports it. This avoids uploading a full-size
+    // CPU image texture on every camera update; non-OpenGL backends retain
+    // Qt's normal image-rendering fallback.
+    setRenderTarget(QQuickPaintedItem::FramebufferObject);
     setAntialiasing(true);
     setOpaquePainting(false);
 }
