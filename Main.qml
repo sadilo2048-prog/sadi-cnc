@@ -929,44 +929,163 @@ ApplicationWindow {
             }
 
 
-            RowLayout {
+            Button {
                 Layout.fillWidth: true
-                spacing: 8
+                implicitHeight: 48
+                text: window.measurementMode ? "✓ ابزار اندازه‌گیری فاصله فعال" :
+                      (window.circleMeasurementMode ? "✓ ابزار قطر و شعاع فعال" : "ابزارهای اندازه‌گیری")
+                highlighted: window.measurementMode || window.circleMeasurementMode
+                onClicked: measurementToolsDialog.open()
+                background: Rectangle {
+                    radius: 12
+                    color: window.measurementMode || window.circleMeasurementMode ? "#243B55" : "#1C2732"
+                    border.color: window.measurementMode || window.circleMeasurementMode ? "#5799E8" : "#3C5268"
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#E8F1FB"
+                    font.pixelSize: 14
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
 
-                Button {
-                    Layout.fillWidth: true
-                    implicitHeight: 48
-                    text: window.measurementMode ? "✓ اندازه‌گیری فعال" : "اندازه‌گیری فاصله"
-                    highlighted: window.measurementMode
-                    onClicked: {
-                        window.measurementMode = !window.measurementMode
-                        window.circleMeasurementMode = false
-                        window.resetMeasurement()
-                        window.selectionHint = ""
-                        if (window.measurementMode)
-                            window.measurementStatus = "دو وجه یا لبه را یکی‌یکی انتخاب کن."
+            Button {
+                Layout.fillWidth: true
+                implicitHeight: 38
+                text: "پاک‌کردن اندازه‌گیری"
+                enabled: window.measurementMode || window.circleMeasurementMode || window.measurementResult.length > 0
+                onClicked: window.resetMeasurement()
+            }
+
+            Dialog {
+                id: measurementToolsDialog
+                parent: Overlay.overlay
+                modal: true
+                focus: true
+                anchors.centerIn: Overlay.overlay
+                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                width: Math.min(window.width - 32, 390)
+                padding: 18
+                title: ""
+                header: null
+                standardButtons: Dialog.NoButton
+
+                contentItem: ColumnLayout {
+                    spacing: 9
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text {
+                            Layout.fillWidth: true
+                            text: "نوع اندازه‌گیری"
+                            color: "#F1F4F8"
+                            font.pixelSize: 20
+                            font.weight: Font.Medium
+                        }
+                        Button {
+                            text: "×"
+                            flat: true
+                            onClicked: measurementToolsDialog.close()
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "ابزار موردنظر را انتخاب کن."
+                        color: window.muted
+                        font.pixelSize: 12
+                    }
+
+                    Repeater {
+                        model: [
+                            { label: "فاصله بین دو هندسه", detail: "اندازه‌گیری فاصله کمینه بین دو وجه یا لبه", tool: "distance", available: true, symbol: "↔" },
+                            { label: "قطر و شعاع", detail: "اندازه‌گیری هندسه دایره‌ای یا استوانه‌ای", tool: "circle", available: true, symbol: "◯" },
+                            { label: "زاویه بین سطوح", detail: "در مرحله توسعه هندسی", tool: "angle", available: false, symbol: "∠" },
+                            { label: "طول لبه", detail: "در مرحله توسعه هندسی", tool: "edgeLength", available: false, symbol: "⌁" },
+                            { label: "مساحت سطح", detail: "در مرحله توسعه هندسی", tool: "area", available: false, symbol: "▱" },
+                            { label: "ضخامت دیواره", detail: "در مرحله توسعه هندسی", tool: "thickness", available: false, symbol: "↔" },
+                            { label: "کمترین فاصله", detail: "از طریق ابزار فاصله و چندلبه قابل انجام است", tool: "minimum", available: true, symbol: "⌖" }
+                        ]
+                        delegate: Button {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            enabled: modelData.available
+                            implicitHeight: 64
+                            onClicked: {
+                                window.resetMeasurement()
+                                window.selectionHint = ""
+                                window.measurementMode = modelData.tool === "distance" || modelData.tool === "minimum"
+                                window.circleMeasurementMode = modelData.tool === "circle"
+                                if (window.measurementMode)
+                                    window.measurementStatus = "دو وجه یا لبه را یکی‌یکی انتخاب کن."
+                                else if (window.circleMeasurementMode)
+                                    window.measurementStatus = "یک لبه دایره‌ای یا وجه استوانه‌ای را انتخاب کن."
+                                measurementToolsDialog.close()
+                            }
+                            background: Rectangle {
+                                radius: 11
+                                color: !parent.enabled ? "#171E26" : (parent.down ? "#293B50" : "#1D2A37")
+                                border.color: !parent.enabled ? "#303943" : "#385D83"
+                                opacity: parent.enabled ? 1.0 : 0.62
+                            }
+                            contentItem: RowLayout {
+                                spacing: 12
+                                Rectangle {
+                                    Layout.preferredWidth: 42
+                                    Layout.preferredHeight: 42
+                                    radius: 11
+                                    color: modelData.available ? "#203D5B" : "#29313A"
+                                    border.color: modelData.available ? "#3F79B6" : "#414A54"
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.symbol
+                                        color: modelData.available ? "#69A9F4" : "#89939E"
+                                        font.pixelSize: 21
+                                    }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 3
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.label
+                                        color: modelData.available ? "#E9EFF6" : "#A1AAB4"
+                                        font.pixelSize: 14
+                                        horizontalAlignment: Text.AlignLeft
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.detail
+                                        color: "#8D98A4"
+                                        font.pixelSize: 10
+                                        wrapMode: Text.WordWrap
+                                        horizontalAlignment: Text.AlignLeft
+                                    }
+                                }
+                                Text {
+                                    text: modelData.available ? "›" : "بعداً"
+                                    color: modelData.available ? "#69A9F4" : "#8D98A4"
+                                    font.pixelSize: 12
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Snap: حالت‌های رأس، نقطه میانی و مرکز در مرحله بعد به موتور انتخاب هندسه متصل می‌شوند."
+                        color: "#8D98A4"
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
                     }
                 }
-                Button {
-                    Layout.fillWidth: true
-                    implicitHeight: 48
-                    text: window.circleMeasurementMode ? "✓ اندازه‌گیری دایره" : "شعاع و قطر دایره"
-                    highlighted: window.circleMeasurementMode
-                    onClicked: {
-                        window.circleMeasurementMode = !window.circleMeasurementMode
-                        window.measurementMode = false
-                        window.resetMeasurement()
-                        window.selectionHint = ""
-                        if (window.circleMeasurementMode)
-                            window.measurementStatus = "یک لبه دایره‌ای یا وجه استوانه‌ای را انتخاب کن."
-                    }
-                }
-                Button {
-                    Layout.fillWidth: true
-                    implicitHeight: 48
-                    text: "پاک‌کردن اندازه"
-                    enabled: window.measurementMode || window.circleMeasurementMode || window.measurementResult.length > 0
-                    onClicked: window.resetMeasurement()
+
+                background: Rectangle {
+                    radius: 18
+                    color: "#E820262D"
+                    border.color: "#58616D"
+                    border.width: 1
                 }
             }
 
