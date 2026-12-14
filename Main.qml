@@ -1178,71 +1178,71 @@ ApplicationWindow {
                         reuseItems: true
                         spacing: 2
                         model: meshView.edgeCount
+                        // Keep the touch target wide and force the vertical
+                        // scrollbar to the physical right edge in this RTL UI.
+                        LayoutMirroring.enabled: false
                         ScrollBar.vertical: ScrollBar {
                             id: multiEdgePickerScrollBar
                             policy: ScrollBar.AlwaysOn
                             interactive: true
                             minimumSize: 0.10
-                            width: pressed ? 22 : 14
-                            Behavior on width {
-                                NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
-                            }
+                            width: 24
+                            z: 20
+                            LayoutMirroring.enabled: false
                             background: Rectangle {
                                 radius: width / 2
                                 color: "#10161D"
-                                opacity: 0.65
+                                opacity: 0.78
                             }
                             contentItem: Rectangle {
                                 radius: width / 2
                                 color: multiEdgePickerScrollBar.pressed ? window.gold : "#AEB8C2"
-                                opacity: multiEdgePickerScrollBar.pressed ? 1.0 : 0.88
+                                opacity: multiEdgePickerScrollBar.pressed ? 1.0 : 0.92
                             }
                         }
-                        delegate: Rectangle {
+                        delegate: ItemDelegate {
                             required property int index
                             readonly property bool selected: window.multiEdgeSelection.indexOf(index) >= 0
                             readonly property bool canSelect: selected || window.multiEdgeSelection.length < 12
-                            width: ListView.view.width
+                            width: ListView.view.width - multiEdgePickerScrollBar.width
                             height: 42
-                            radius: 7
-                            color: selected ? "#343126" : "#182028"
-                            border.color: selected ? window.gold : window.line
-                            opacity: canSelect ? 1.0 : 0.48
+                            enabled: canSelect
+                            highlighted: selected
+                            padding: 0
+                            onClicked: window.toggleMultiEdge(index, !selected)
 
-                            // Keep each recycled row intentionally flat and cheap to render.
-                            MouseArea {
-                                anchors.fill: parent
-                                acceptedButtons: Qt.LeftButton
-                                preventStealing: false
-                                onClicked: {
-                                    if (canSelect)
-                                        window.toggleMultiEdge(index, !selected)
+                            background: Rectangle {
+                                radius: 7
+                                color: selected ? "#343126" : "#182028"
+                                border.color: selected ? window.gold : window.line
+                                opacity: canSelect ? 1.0 : 0.48
+                            }
+
+                            contentItem: Item {
+                                Text {
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 12
+                                    anchors.right: selectedMark.left
+                                    anchors.rightMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "لبه شماره " + (index + 1)
+                                    color: selected ? window.gold : "#E8E9EA"
+                                    font.pixelSize: 13
+                                    elide: Text.ElideRight
                                 }
-                            }
 
-                            Text {
-                                anchors.left: parent.left
-                                anchors.leftMargin: 12
-                                anchors.right: selectedMark.left
-                                anchors.rightMargin: 8
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "لبه شماره " + (index + 1)
-                                color: selected ? window.gold : "#E8E9EA"
-                                font.pixelSize: 13
-                                elide: Text.ElideRight
-                            }
-
-                            Text {
-                                id: selectedMark
-                                anchors.right: parent.right
-                                anchors.rightMargin: 12
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 22
-                                horizontalAlignment: Text.AlignHCenter
-                                text: selected ? "✓" : "○"
-                                color: selected ? window.gold : window.muted
-                                font.pixelSize: selected ? 16 : 13
-                                font.bold: selected
+                                Text {
+                                    id: selectedMark
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 22
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: selected ? "✓" : "○"
+                                    color: selected ? window.gold : window.muted
+                                    font.pixelSize: selected ? 16 : 13
+                                    font.bold: selected
+                                }
                             }
                         }
                     }
