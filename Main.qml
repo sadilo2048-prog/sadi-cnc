@@ -1221,7 +1221,7 @@ ApplicationWindow {
                             policy: ScrollBar.AlwaysOn
                             // On touch devices, let the ListView own the gesture;
                             // keep this bar as a synchronized visual indicator.
-                            interactive: false
+                            interactive: true
                             minimumSize: 0.10
                             width: 24
                             z: 20
