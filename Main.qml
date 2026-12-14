@@ -34,6 +34,35 @@ ApplicationWindow {
     property string measurementResult: ""
     property string selectionHint: ""
     property string edgeDiagnosticReport: ""
+    property double eventLoopPreviousTick: Date.now()
+    property double eventLoopLastGapMs: 0
+    property double eventLoopMaxGapMs: 0
+    property int eventLoopStallCount: 0
+
+    function resetUiLatencyDiagnostics() {
+        eventLoopPreviousTick = Date.now()
+        eventLoopLastGapMs = 0
+        eventLoopMaxGapMs = 0
+        eventLoopStallCount = 0
+    }
+
+    // Measures GUI event-loop scheduling gaps. A long gap during foreground
+    // scrolling indicates that the UI thread stopped servicing QML events.
+    Timer {
+        interval: 100
+        repeat: true
+        running: true
+        onTriggered: {
+            const now = Date.now()
+            const gap = now - window.eventLoopPreviousTick
+            window.eventLoopPreviousTick = now
+            window.eventLoopLastGapMs = gap
+            if (gap > 500) {
+                window.eventLoopStallCount += 1
+                window.eventLoopMaxGapMs = Math.max(window.eventLoopMaxGapMs, gap)
+            }
+        }
+    }
 
     function runEdgeDiagnostics() {
         const snapshot = meshView.diagnosticSnapshot()
@@ -53,6 +82,9 @@ ApplicationWindow {
         checks.push("نمایش شماره لبه‌ها: " + (snapshot.showEdgeNumbers ? "فعال" : "غیرفعال"))
         checks.push("برچسب‌های واقعاً رسم‌شده: " + snapshot.paintedEdgeLabelCount)
         checks.push("دفعات رسم نمایشگر: " + snapshot.paintCount)
+        checks.push("تعداد مکث‌های Event Loop بالای ۵۰۰ms: " + eventLoopStallCount)
+        checks.push("آخرین فاصله اجرای تایمر: " + Math.round(eventLoopLastGapMs) + " ms")
+        checks.push("بیشترین مکث ثبت‌شده: " + Math.round(eventLoopMaxGapMs) + " ms")
         checks.push("اندازه سطح رسم: " + snapshot.paintWidth + " × " + snapshot.paintHeight)
 
         const problems = []
@@ -1114,6 +1146,7 @@ ApplicationWindow {
                 height: Math.min(window.height - 80, 600)
                 title: "انتخاب چند لبه"
                 standardButtons: Dialog.NoButton
+                onOpened: window.resetUiLatencyDiagnostics()
                 contentItem: ColumnLayout {
                     spacing: 8
                     Text {
