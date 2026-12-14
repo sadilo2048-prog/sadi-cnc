@@ -124,6 +124,25 @@ void MeshView::setPanY(qreal value)
     emit viewChanged();
 }
 
+void MeshView::setViewTransform(qreal zoom, qreal panX, qreal panY)
+{
+    const qreal boundedZoom = qBound<qreal>(0.45, zoom, 3.2);
+    if (qFuzzyCompare(m_zoomFactor, boundedZoom)
+        && qFuzzyCompare(m_panX, panX)
+        && qFuzzyCompare(m_panY, panY)) {
+        return;
+    }
+
+    // Apply the complete camera state as one transaction. Pinch gestures
+    // update zoom and pan together; scheduling three independent property
+    // updates can queue redundant paints and expose intermediate camera states.
+    m_zoomFactor = boundedZoom;
+    m_panX = panX;
+    m_panY = panY;
+    update();
+    emit viewChanged();
+}
+
 void MeshView::resetView()
 {
     m_rotationX = -24.0;
