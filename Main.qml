@@ -1420,6 +1420,10 @@ ApplicationWindow {
                     id: meshView
                     anchors.fill: parent
                     anchors.margins: 1
+                    // Diagnostic A/B: skip the expensive 3D viewport rendering
+                    // while the multi-edge picker is open. The viewport is
+                    // restored automatically when the picker closes.
+                    visible: !multiEdgePickerDialog.visible
                 }
 
                 // TapHandler keeps single-touch picking passive so a second
