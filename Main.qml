@@ -1513,9 +1513,12 @@ ApplicationWindow {
                         const anchoredPanY = basePanY
                             + (baseCentroidY - viewportCenterY - basePanY) * (1.0 - ratio)
 
-                        meshView.zoomFactor = nextZoom
-                        meshView.panX = anchoredPanX + currentCentroidX - baseCentroidX
-                        meshView.panY = anchoredPanY + currentCentroidY - baseCentroidY
+                        const nextPanX = anchoredPanX + currentCentroidX - baseCentroidX
+                        const nextPanY = anchoredPanY + currentCentroidY - baseCentroidY
+
+                        // Commit zoom and pan together so each pinch sample
+                        // schedules one render using one coherent camera state.
+                        meshView.setViewTransform(nextZoom, nextPanX, nextPanY)
                     }
 
                     onActiveChanged: {
