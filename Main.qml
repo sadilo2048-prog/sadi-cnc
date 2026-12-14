@@ -1209,7 +1209,7 @@ ApplicationWindow {
                         flickDeceleration: 2600
                         // Keep the previously tested modest buffer; avoid
                         // excessive delegate caching on memory-constrained phones.
-                        cacheBuffer: 168
+                        cacheBuffer: 420
                         reuseItems: true
                         spacing: 2
                         model: multiEdgePickerModel
