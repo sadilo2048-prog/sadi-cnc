@@ -77,6 +77,8 @@ signals:
     void diagnosticsChanged();
 
 private:
+    void rebuildGeometryCache();
+
     qreal m_rotationX = -24.0;
     qreal m_rotationY = 34.0;
     qreal m_zoomFactor = 1.0;
@@ -84,6 +86,10 @@ private:
     qreal m_panY = 0.0;
     QVector<QVector3D> m_meshVertices;
     QVector<QVector<QVector3D>> m_edges;
+    QVector<QVector3D> m_normalizedMeshVertices;
+    QVector<QVector<QVector3D>> m_normalizedEdges;
+    QVector3D m_meshMidpoint;
+    qreal m_meshFitScale = 1.0;
     int m_selectedTriangle = -1;
     int m_selectedEdge = -1;
     QVector<int> m_highlightedEdges;
