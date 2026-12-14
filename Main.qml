@@ -1240,45 +1240,36 @@ ApplicationWindow {
                         // Use the same Qt Quick Controls delegate pattern as
                         // the single-edge picker; it handles Android taps and
                         // keeps vertical Flickable gestures with the ListView.
-                        delegate: ItemDelegate {
+                        // Lightweight delegate A/B: avoid Qt Quick Controls
+                        // ItemDelegate styling/layout work for thousands of rows.
+                        // TapHandler keeps taps passive so ListView can take over
+                        // vertical drags after the gesture crosses its threshold.
+                        delegate: Item {
                             required property int index
                             required property bool selected
                             width: ListView.view.width - multiEdgePickerScrollBar.width
                             height: 42
-                            padding: 0
-                            onClicked: window.toggleMultiEdge(index, !selected)
 
-                            background: Rectangle {
+                            Rectangle {
+                                anchors.fill: parent
                                 radius: 7
                                 color: selected ? "#343126" : "#182028"
                                 border.color: selected ? window.gold : window.line
                             }
 
-                            contentItem: Item {
-                                Text {
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: 12
-                                    anchors.right: selectedMark.left
-                                    anchors.rightMargin: 8
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: "لبه شماره " + (index + 1)
-                                    color: selected ? window.gold : "#E8E9EA"
-                                    font.pixelSize: 13
-                                    elide: Text.ElideRight
-                                }
+                            Text {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                verticalAlignment: Text.AlignVCenter
+                                text: "لبه شماره " + (index + 1) + (selected ? "   ✓" : "   ○")
+                                color: selected ? window.gold : "#E8E9EA"
+                                font.pixelSize: 13
+                                elide: Text.ElideRight
+                            }
 
-                                Text {
-                                    id: selectedMark
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 12
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 22
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: selected ? "✓" : "○"
-                                    color: selected ? window.gold : window.muted
-                                    font.pixelSize: selected ? 16 : 13
-                                    font.bold: selected
-                                }
+                            TapHandler {
+                                onTapped: window.toggleMultiEdge(index, !selected)
                             }
                         }
                     }
