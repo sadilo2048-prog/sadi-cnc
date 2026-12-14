@@ -199,24 +199,18 @@ ApplicationWindow {
     }
 
     function initializeMultiEdgePickerModel() {
-        // Rebuild only when the imported model changes; reopening the picker
-        // must restore the user's existing selections without recreating rows.
+        // Row selection is kept in sync by toggleMultiEdge(). Do not scan
+        // thousands of model rows every time the dialog is reopened.
+        if (multiEdgePickerModel.count === meshView.edgeCount)
+            return
+
         const selectedIndexes = ({})
         for (let i = 0; i < multiEdgeSelection.length; ++i)
             selectedIndexes[multiEdgeSelection[i]] = true
 
-        if (multiEdgePickerModel.count !== meshView.edgeCount) {
-            multiEdgePickerModel.clear()
-            for (let i = 0; i < meshView.edgeCount; ++i)
-                multiEdgePickerModel.append({ selected: selectedIndexes[i] === true })
-            return
-        }
-
-        for (let i = 0; i < multiEdgePickerModel.count; ++i) {
-            const shouldBeSelected = selectedIndexes[i] === true
-            if (multiEdgePickerModel.get(i).selected !== shouldBeSelected)
-                multiEdgePickerModel.setProperty(i, "selected", shouldBeSelected)
-        }
+        multiEdgePickerModel.clear()
+        for (let i = 0; i < meshView.edgeCount; ++i)
+            multiEdgePickerModel.append({ selected: selectedIndexes[i] === true })
     }
 
     function toggleMultiEdge(index, checked) {
@@ -305,6 +299,12 @@ ApplicationWindow {
     }
 
     function restoreProjectModel(project) {
+        // A restored STEP model may have the same edge count as the previous
+        // one; force a fresh picker model rather than retaining stale rows.
+        multiEdgeSelection = []
+        multiEdgeResults = []
+        multiEdgeSummary = ""
+        multiEdgePickerModel.clear()
         stepImporter.clearModel()
         meshView.clearMesh()
         viewerDialog.title = "نمایشگر سه‌بعدی"
@@ -1827,6 +1827,7 @@ ApplicationWindow {
                 multiEdgeSelection = []
                 multiEdgeResults = []
                 multiEdgeSummary = ""
+                multiEdgePickerModel.clear()
                 meshView.setHighlightedEdges([])
                 // Attach imported geometry immediately; viewer setup must not depend
                 // on the separate project-metadata save succeeding.
