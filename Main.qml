@@ -1219,7 +1219,9 @@ ApplicationWindow {
                         ScrollBar.vertical: ScrollBar {
                             id: multiEdgePickerScrollBar
                             policy: ScrollBar.AlwaysOn
-                            interactive: true
+                            // On touch devices, let the ListView own the gesture;
+                            // keep this bar as a synchronized visual indicator.
+                            interactive: false
                             minimumSize: 0.10
                             width: 24
                             z: 20
