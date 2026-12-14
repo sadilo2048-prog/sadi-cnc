@@ -198,14 +198,25 @@ ApplicationWindow {
         measurementStart = ({})
     }
 
+    function initializeMultiEdgePickerModel() {
+        multiEdgePickerModel.clear()
+        for (let i = 0; i < meshView.edgeCount; ++i)
+            multiEdgePickerModel.append({ selected: false })
+    }
+
     function toggleMultiEdge(index, checked) {
         const next = multiEdgeSelection.slice()
         const position = next.indexOf(index)
-        if (checked && position < 0)
+        if (checked && position < 0) {
+            if (next.length >= 12)
+                return
             next.push(index)
-        else if (!checked && position >= 0)
+        } else if (!checked && position >= 0) {
             next.splice(position, 1)
+        }
         next.sort(function(a, b) { return a - b })
+        if (index >= 0 && index < multiEdgePickerModel.count)
+            multiEdgePickerModel.setProperty(index, "selected", checked)
         multiEdgeSelection = next
     }
 
@@ -304,6 +315,11 @@ ApplicationWindow {
 
     ListModel {
         id: projectsModel
+    }
+
+    // Per-row state prevents one selection from reevaluating every delegate.
+    ListModel {
+        id: multiEdgePickerModel
     }
 
     Component.onCompleted: {
@@ -1146,7 +1162,10 @@ ApplicationWindow {
                 height: Math.min(window.height - 80, 600)
                 title: "انتخاب چند لبه"
                 standardButtons: Dialog.NoButton
-                onOpened: window.resetUiLatencyDiagnostics()
+                onOpened: {
+                    window.resetUiLatencyDiagnostics()
+                    window.initializeMultiEdgePickerModel()
+                }
                 contentItem: ColumnLayout {
                     spacing: 8
                     Text {
@@ -1159,6 +1178,7 @@ ApplicationWindow {
                     Text {
                         Layout.fillWidth: true
                         text: "انتخاب‌شده: " + window.multiEdgeSelection.length
+                              + (window.multiEdgeSelection.length >= 12 ? " • حداکثر تکمیل شد" : "")
                         color: window.gold
                         font.bold: true
                     }
@@ -1177,7 +1197,7 @@ ApplicationWindow {
                         cacheBuffer: 168
                         reuseItems: true
                         spacing: 2
-                        model: meshView.edgeCount
+                        model: multiEdgePickerModel
                         // Keep the touch target wide and force the vertical
                         // scrollbar to the physical right edge in this RTL UI.
                         LayoutMirroring.enabled: false
@@ -1202,11 +1222,9 @@ ApplicationWindow {
                         }
                         delegate: ItemDelegate {
                             required property int index
-                            readonly property bool selected: window.multiEdgeSelection.indexOf(index) >= 0
-                            readonly property bool canSelect: selected || window.multiEdgeSelection.length < 12
+                            required property bool selected
                             width: ListView.view.width - multiEdgePickerScrollBar.width
                             height: 42
-                            enabled: canSelect
                             highlighted: selected
                             padding: 0
                             onClicked: window.toggleMultiEdge(index, !selected)
@@ -1215,7 +1233,6 @@ ApplicationWindow {
                                 radius: 7
                                 color: selected ? "#343126" : "#182028"
                                 border.color: selected ? window.gold : window.line
-                                opacity: canSelect ? 1.0 : 0.48
                             }
 
                             contentItem: Item {
