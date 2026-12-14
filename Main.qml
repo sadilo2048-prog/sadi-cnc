@@ -199,12 +199,29 @@ ApplicationWindow {
     }
 
     function initializeMultiEdgePickerModel() {
-        multiEdgePickerModel.clear()
-        for (let i = 0; i < meshView.edgeCount; ++i)
-            multiEdgePickerModel.append({ selected: false })
+        // Rebuild only when the imported model changes; reopening the picker
+        // must restore the user's existing selections without recreating rows.
+        const selectedIndexes = ({})
+        for (let i = 0; i < multiEdgeSelection.length; ++i)
+            selectedIndexes[multiEdgeSelection[i]] = true
+
+        if (multiEdgePickerModel.count !== meshView.edgeCount) {
+            multiEdgePickerModel.clear()
+            for (let i = 0; i < meshView.edgeCount; ++i)
+                multiEdgePickerModel.append({ selected: selectedIndexes[i] === true })
+            return
+        }
+
+        for (let i = 0; i < multiEdgePickerModel.count; ++i) {
+            const shouldBeSelected = selectedIndexes[i] === true
+            if (multiEdgePickerModel.get(i).selected !== shouldBeSelected)
+                multiEdgePickerModel.setProperty(i, "selected", shouldBeSelected)
+        }
     }
 
     function toggleMultiEdge(index, checked) {
+        if (index < 0 || index >= multiEdgePickerModel.count)
+            return
         const next = multiEdgeSelection.slice()
         const position = next.indexOf(index)
         if (checked && position < 0) {
@@ -215,9 +232,11 @@ ApplicationWindow {
             next.splice(position, 1)
         }
         next.sort(function(a, b) { return a - b })
-        if (index >= 0 && index < multiEdgePickerModel.count)
-            multiEdgePickerModel.setProperty(index, "selected", checked)
+        multiEdgePickerModel.setProperty(index, "selected", checked)
         multiEdgeSelection = next
+        // A previous result no longer describes the edited selection.
+        multiEdgeResults = []
+        multiEdgeSummary = ""
     }
 
     function calculateMultiEdgeMeasurements() {
@@ -956,13 +975,7 @@ ApplicationWindow {
                 implicitHeight: 44
                 enabled: stepImporter.loaded && meshView.edgeCount >= 2
                 highlighted: multiEdgeSelection.length >= 2
-                onClicked: {
-                    multiEdgeSelection = []
-                    multiEdgeResults = []
-                    multiEdgeSummary = ""
-                    meshView.setHighlightedEdges([])
-                    multiEdgePickerDialog.open()
-                }
+                onClicked: multiEdgePickerDialog.open()
                 background: Rectangle {
                     radius: 10
                     color: "#202A25"
@@ -1220,46 +1233,48 @@ ApplicationWindow {
                                 opacity: multiEdgePickerScrollBar.pressed ? 1.0 : 0.92
                             }
                         }
-                        delegate: ItemDelegate {
+                        delegate: Item {
                             required property int index
                             required property bool selected
                             width: ListView.view.width - multiEdgePickerScrollBar.width
                             height: 42
-                            highlighted: selected
-                            padding: 0
-                            onClicked: window.toggleMultiEdge(index, !selected)
 
-                            background: Rectangle {
+                            Rectangle {
+                                anchors.fill: parent
                                 radius: 7
                                 color: selected ? "#343126" : "#182028"
                                 border.color: selected ? window.gold : window.line
                             }
 
-                            contentItem: Item {
-                                Text {
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: 12
-                                    anchors.right: selectedMark.left
-                                    anchors.rightMargin: 8
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: "لبه شماره " + (index + 1)
-                                    color: selected ? window.gold : "#E8E9EA"
-                                    font.pixelSize: 13
-                                    elide: Text.ElideRight
-                                }
+                            Text {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 12
+                                anchors.right: selectedMark.left
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "لبه شماره " + (index + 1)
+                                color: selected ? window.gold : "#E8E9EA"
+                                font.pixelSize: 13
+                                elide: Text.ElideRight
+                            }
 
-                                Text {
-                                    id: selectedMark
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 12
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 22
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: selected ? "✓" : "○"
-                                    color: selected ? window.gold : window.muted
-                                    font.pixelSize: selected ? 16 : 13
-                                    font.bold: selected
-                                }
+                            Text {
+                                id: selectedMark
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 22
+                                horizontalAlignment: Text.AlignHCenter
+                                text: selected ? "✓" : "○"
+                                color: selected ? window.gold : window.muted
+                                font.pixelSize: selected ? 16 : 13
+                                font.bold: selected
+                            }
+
+                            // TapHandler keeps taps local while allowing ListView
+                            // to own vertical drag gestures for smooth scrolling.
+                            TapHandler {
+                                onTapped: window.toggleMultiEdge(index, !selected)
                             }
                         }
                     }
@@ -1803,6 +1818,11 @@ ApplicationWindow {
 
         onAccepted: {
             if (stepImporter.importStepForProject(selectedFile, activeProjectId)) {
+                // A different STEP model starts with a fresh multi-edge selection.
+                multiEdgeSelection = []
+                multiEdgeResults = []
+                multiEdgeSummary = ""
+                meshView.setHighlightedEdges([])
                 // Attach imported geometry immediately; viewer setup must not depend
                 // on the separate project-metadata save succeeding.
                 meshView.setMesh(stepImporter.meshVertices)
