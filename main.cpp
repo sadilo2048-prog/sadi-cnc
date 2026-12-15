@@ -1,4 +1,6 @@
 #include <QGuiApplication>
+#include <QQuickWindow>
+#include <QSGRendererInterface>
 #include <QQmlApplicationEngine>
 #include <QCoreApplication>
 #include <QQmlContext>
@@ -11,6 +13,9 @@
 
 int main(int argc, char *argv[])
 {
+    // QQuickPaintedItem framebuffer rendering requires the OpenGL scene graph.
+    // Keep this experiment isolated from the stable/reference branches.
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
     QGuiApplication app(argc, argv);
 
     QCoreApplication::setApplicationName(QStringLiteral("Sadi CNC"));
