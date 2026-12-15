@@ -40,6 +40,12 @@ ApplicationWindow {
     property double eventLoopLastGapMs: 0
     property double eventLoopMaxGapMs: 0
     property int eventLoopStallCount: 0
+    property int pickerFrameSampleCount: 0
+    property real pickerFrameTotalMs: 0
+    property real pickerFrameMaxMs: 0
+    property int pickerFramesOver8Ms: 0
+    property int pickerFramesOver16Ms: 0
+    property int pickerFramesOver33Ms: 0
     property string camSetupStatus: ""
     property string toolLibraryStatus: ""
 
@@ -48,6 +54,12 @@ ApplicationWindow {
         eventLoopLastGapMs = 0
         eventLoopMaxGapMs = 0
         eventLoopStallCount = 0
+        pickerFrameSampleCount = 0
+        pickerFrameTotalMs = 0
+        pickerFrameMaxMs = 0
+        pickerFramesOver8Ms = 0
+        pickerFramesOver16Ms = 0
+        pickerFramesOver33Ms = 0
     }
 
     // Measures GUI event-loop scheduling gaps. A long gap during foreground
@@ -65,6 +77,27 @@ ApplicationWindow {
                 window.eventLoopStallCount += 1
                 window.eventLoopMaxGapMs = Math.max(window.eventLoopMaxGapMs, gap)
             }
+        }
+    }
+
+    // Samples actual animation-frame intervals only while the multi-edge
+    // list is moving. This is intentionally separate from the 100 ms event-loop
+    // timer, which cannot reveal ordinary dropped frames.
+    FrameAnimation {
+        running: multiEdgePickerDialog.visible && multiEdgeOptionsList.moving
+        onTriggered: {
+            const frameMs = frameTime * 1000
+            if (frameMs <= 0)
+                return
+            window.pickerFrameSampleCount += 1
+            window.pickerFrameTotalMs += frameMs
+            window.pickerFrameMaxMs = Math.max(window.pickerFrameMaxMs, frameMs)
+            if (frameMs > 8.3)
+                window.pickerFramesOver8Ms += 1
+            if (frameMs > 16.7)
+                window.pickerFramesOver16Ms += 1
+            if (frameMs > 33.3)
+                window.pickerFramesOver33Ms += 1
         }
     }
 
@@ -89,6 +122,10 @@ ApplicationWindow {
         checks.push("تعداد مکث‌های Event Loop بالای ۵۰۰ms: " + eventLoopStallCount)
         checks.push("آخرین فاصله اجرای تایمر: " + Math.round(eventLoopLastGapMs) + " ms")
         checks.push("بیشترین مکث ثبت‌شده: " + Math.round(eventLoopMaxGapMs) + " ms")
+        checks.push("فریم‌های نمونه‌برداری‌شده هنگام حرکت فهرست: " + pickerFrameSampleCount)
+        checks.push("میانگین زمان فریم: " + (pickerFrameSampleCount > 0 ? (pickerFrameTotalMs / pickerFrameSampleCount).toFixed(1) : "—") + " ms")
+        checks.push("بیشترین فاصله بین فریم‌ها: " + pickerFrameMaxMs.toFixed(1) + " ms")
+        checks.push("فریم‌های بالاتر از 8.3 / 16.7 / 33.3 ms: " + pickerFramesOver8Ms + " / " + pickerFramesOver16Ms + " / " + pickerFramesOver33Ms)
         checks.push("اندازه سطح رسم: " + snapshot.paintWidth + " × " + snapshot.paintHeight)
 
         const problems = []
