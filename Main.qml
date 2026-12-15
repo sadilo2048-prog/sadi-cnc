@@ -1344,9 +1344,10 @@ ApplicationWindow {
                         boundsBehavior: Flickable.StopAtBounds
                         maximumFlickVelocity: 6200
                         flickDeceleration: 2600
-                        // Keep the previously tested modest buffer; avoid
-                        // excessive delegate caching on memory-constrained phones.
-                        cacheBuffer: 420
+                        // Keep only a small preloaded window around the viewport.
+                        // Fewer live delegates reduce touch-handler and binding work
+                        // while scrolling long STEP edge lists.
+                        cacheBuffer: 84
                         reuseItems: true
                         spacing: 2
                         model: multiEdgePickerModel
@@ -1394,12 +1395,33 @@ ApplicationWindow {
                                 border.color: selected ? window.gold : window.line
                             }
 
+                            // Keep the checkbox in its own fixed-width area;
+                            // the edge number never shifts when selection changes.
+                            Rectangle {
+                                width: 20
+                                height: 20
+                                radius: 5
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: selected ? "#D6AD62" : "#111820"
+                                border.color: selected ? window.gold : "#77838F"
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: selected ? "✓" : ""
+                                    color: "#17191C"
+                                    font.pixelSize: 15
+                                    font.bold: true
+                                }
+                            }
+
                             Text {
                                 anchors.fill: parent
-                                anchors.leftMargin: 12
-                                anchors.rightMargin: 12
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 42
                                 verticalAlignment: Text.AlignVCenter
-                                text: "لبه شماره " + (index + 1) + (selected ? "   ✓" : "   ○")
+                                horizontalAlignment: Text.AlignHCenter
+                                text: "لبه شماره " + (index + 1)
                                 color: selected ? window.gold : "#E8E9EA"
                                 font.pixelSize: 13
                                 elide: Text.ElideRight
@@ -1683,8 +1705,8 @@ ApplicationWindow {
                 Rectangle {
                     id: workspaceRail
                     z: 50
-                    width: 58
-                    height: 5 * 58 + 16
+                    width: 66
+                    height: 5 * 60 + 4 * 4 + 14
                     radius: 22
                     anchors.right: parent.right
                     anchors.rightMargin: 12
@@ -1705,8 +1727,8 @@ ApplicationWindow {
                             ]
                             delegate: Button {
                                 required property var modelData
-                                width: 44
-                                height: 58
+                                width: 52
+                                height: 60
                                 padding: 2
                                 onClicked: window.activeWorkspaceMenu =
                                                window.activeWorkspaceMenu === modelData.key ? "" : modelData.key
@@ -1716,20 +1738,26 @@ ApplicationWindow {
                                     border.color: window.activeWorkspaceMenu === modelData.key ? window.gold : "#334B5968"
                                 }
                                 contentItem: Column {
-                                    spacing: 1
+                                    anchors.centerIn: parent
+                                    width: parent.width
+                                    spacing: 0
                                     Text {
-                                        width: 40
+                                        width: parent.width
+                                        height: 31
                                         text: modelData.glyph
                                         color: window.activeWorkspaceMenu === modelData.key ? window.gold : "#E4E9EF"
-                                        font.pixelSize: 21
+                                        font.pixelSize: 25
                                         horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
                                     }
                                     Text {
-                                        width: 40
+                                        width: parent.width
+                                        height: 15
                                         text: modelData.caption
                                         color: "#C8D0D9"
-                                        font.pixelSize: 8
+                                        font.pixelSize: 9
                                         horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
                                     }
                                 }
                             }
