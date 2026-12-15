@@ -436,7 +436,7 @@ ApplicationWindow {
 
     function saveNewTool() {
         if (activeProjectId.length === 0)
-            return
+            return false
         const result = projectStore.addTool(activeProjectId, {
             toolNumber: Number(toolNumberField.text),
             name: toolNameField.text,
@@ -453,8 +453,10 @@ ApplicationWindow {
             toolAddDialog.close()
             refreshToolLibrary()
             toolLibraryStatus = "ابزار T" + result.tool.toolNumber + " ذخیره شد."
+            return true
         } else {
             toolAddError.text = result.error || "ثبت ابزار ناموفق بود."
+            return false
         }
     }
 
@@ -2334,16 +2336,16 @@ ApplicationWindow {
                 TextField { id: camWorkOffsetField; Layout.fillWidth: true; placeholderText: "صفرقطعه؛ مثال: G54" }
 
                 Rectangle { Layout.fillWidth: true; height: 1; color: window.line }
-                Text { text: "ابعاد خام‌قطعه (میلی‌متر)"; color: window.gold; font.bold: true; font.pixelSize: 14 }
+                Text { text: "ابعاد خام‌قطعه (بر اساس واحد پروژه)"; color: window.gold; font.bold: true; font.pixelSize: 14 }
                 RowLayout {
                     Layout.fillWidth: true
-                    TextField { id: camStockXField; Layout.fillWidth: true; placeholderText: "X"; inputMethodHints: Qt.ImhDecimal }
-                    TextField { id: camStockYField; Layout.fillWidth: true; placeholderText: "Y"; inputMethodHints: Qt.ImhDecimal }
-                    TextField { id: camStockZField; Layout.fillWidth: true; placeholderText: "Z"; inputMethodHints: Qt.ImhDecimal }
+                    TextField { id: camStockXField; Layout.fillWidth: true; placeholderText: "X"; inputMethodHints: Qt.ImhFormattedNumbersOnly }
+                    TextField { id: camStockYField; Layout.fillWidth: true; placeholderText: "Y"; inputMethodHints: Qt.ImhFormattedNumbersOnly }
+                    TextField { id: camStockZField; Layout.fillWidth: true; placeholderText: "Z"; inputMethodHints: Qt.ImhFormattedNumbersOnly }
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: "ابعاد خام‌قطعه اختیاری‌اند؛ اگر وارد شوند، هر سه بُعد باید بزرگ‌تر از صفر باشند."
+                    text: "ابعاد خام‌قطعه اختیاری‌اند؛ اگر وارد شوند، هر سه بُعد باید بزرگ‌تر از صفر باشند. ابعاد ابزار در کتابخانه همیشه بر حسب mm ثبت می‌شوند."
                     color: window.muted; font.pixelSize: 10; wrapMode: Text.WordWrap
                 }
                 Text { text: "فیکسچر و گیره‌بندی"; color: window.gold; font.bold: true; font.pixelSize: 14 }
@@ -2432,7 +2434,10 @@ ApplicationWindow {
                 highlighted: true
                 onClicked: {
                     toolAddError.text = ""
-                    toolNumberField.text = String(toolLibraryModel.count + 1)
+                    let nextToolNumber = 1
+                    for (let i = 0; i < toolLibraryModel.count; ++i)
+                        nextToolNumber = Math.max(nextToolNumber, Number(toolLibraryModel.get(i).toolNumber) + 1)
+                    toolNumberField.text = String(nextToolNumber)
                     toolNameField.text = ""
                     toolTypeField.text = "End Mill"
                     toolDiameterField.text = ""
@@ -2457,7 +2462,10 @@ ApplicationWindow {
         height: Math.min(window.height - 70, 660)
         title: "ثبت ابزار جدید"
         standardButtons: Dialog.Save | Dialog.Cancel
-        onAccepted: saveNewTool()
+        onAccepted: {
+            if (!saveNewTool())
+                Qt.callLater(function() { toolAddDialog.open() })
+        }
 
         contentItem: ScrollView {
             clip: true
@@ -2467,11 +2475,11 @@ ApplicationWindow {
                 TextField { id: toolNumberField; Layout.fillWidth: true; placeholderText: "شماره ابزار T"; inputMethodHints: Qt.ImhDigitsOnly }
                 TextField { id: toolNameField; Layout.fillWidth: true; placeholderText: "نام ابزار؛ مثال: فرز انگشتی 10" }
                 TextField { id: toolTypeField; Layout.fillWidth: true; placeholderText: "نوع ابزار؛ End Mill / Drill / Face Mill" }
-                TextField { id: toolDiameterField; Layout.fillWidth: true; placeholderText: "قطر بر حسب mm؛ الزامی"; inputMethodHints: Qt.ImhDecimal }
+                TextField { id: toolDiameterField; Layout.fillWidth: true; placeholderText: "قطر بر حسب mm؛ الزامی"; inputMethodHints: Qt.ImhFormattedNumbersOnly }
                 RowLayout {
                     Layout.fillWidth: true
-                    TextField { id: toolFluteLengthField; Layout.fillWidth: true; placeholderText: "طول برش mm"; inputMethodHints: Qt.ImhDecimal }
-                    TextField { id: toolOverallLengthField; Layout.fillWidth: true; placeholderText: "طول کل mm"; inputMethodHints: Qt.ImhDecimal }
+                    TextField { id: toolFluteLengthField; Layout.fillWidth: true; placeholderText: "طول برش mm"; inputMethodHints: Qt.ImhFormattedNumbersOnly }
+                    TextField { id: toolOverallLengthField; Layout.fillWidth: true; placeholderText: "طول کل mm"; inputMethodHints: Qt.ImhFormattedNumbersOnly }
                 }
                 TextField { id: toolFlutesField; Layout.fillWidth: true; placeholderText: "تعداد پره"; inputMethodHints: Qt.ImhDigitsOnly }
                 TextField { id: toolMaterialField; Layout.fillWidth: true; placeholderText: "جنس ابزار؛ مثال: Carbide" }
