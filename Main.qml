@@ -36,6 +36,7 @@ ApplicationWindow {
     property string selectionHint: ""
     property string activeWorkspaceMenu: ""
     property string edgeDiagnosticReport: ""
+    property string edgeDiagnosticCopyStatus: ""
     property double eventLoopPreviousTick: Date.now()
     property double eventLoopLastGapMs: 0
     property double eventLoopMaxGapMs: 0
@@ -2595,23 +2596,48 @@ ApplicationWindow {
                     border.color: window.line
                 }
             }
+            Button {
+                text: "کپی گزارش"
+                Layout.fillWidth: true
+                implicitHeight: 44
+                onClicked: {
+                    edgeDiagnosticText.selectAll()
+                    edgeDiagnosticText.copy()
+                    edgeDiagnosticText.deselect()
+                    edgeDiagnosticCopyStatus = "گزارش عیب‌یابی در کلیپ‌بورد کپی شد."
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                text: edgeDiagnosticCopyStatus
+                color: "#A9D7B2"
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+                visible: text.length > 0
+            }
             RowLayout {
                 Layout.fillWidth: true
                 Button {
                     text: "بررسی دوباره"
                     Layout.fillWidth: true
-                    onClicked: runEdgeDiagnostics()
+                    onClicked: {
+                        edgeDiagnosticCopyStatus = ""
+                        runEdgeDiagnostics()
+                    }
                 }
                 Button {
                     text: "تعمیر خودکار"
                     Layout.fillWidth: true
                     highlighted: true
-                    onClicked: repairEdgeSelection()
+                    onClicked: {
+                        edgeDiagnosticCopyStatus = ""
+                        repairEdgeSelection()
+                    }
                 }
             }
             Text {
                 Layout.fillWidth: true
-                text: "اگر پس از تعمیر مشکل باقی ماند، از همین گزارش عکس بگیر و بفرست."
+                text: "برای ارسال نتیجه، روی «کپی گزارش» بزن و متن را همین‌جا جای‌گذاری کن."
                 color: window.muted
                 font.pixelSize: 10
                 wrapMode: Text.WordWrap
