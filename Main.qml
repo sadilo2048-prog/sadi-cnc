@@ -287,7 +287,7 @@ ApplicationWindow {
     }
 
     function toggleMultiEdge(index, checked) {
-        if (index < 0 || index >= multiEdgePickerModel.count)
+        if (index < 0 || index >= meshView.edgeCount)
             return
         const next = multiEdgeSelection.slice()
         const position = next.indexOf(index)
@@ -299,7 +299,6 @@ ApplicationWindow {
             next.splice(position, 1)
         }
         next.sort(function(a, b) { return a - b })
-        multiEdgePickerModel.setProperty(index, "selected", checked)
         multiEdgeSelection = next
         // A previous result no longer describes the edited selection.
         multiEdgeResults = []
@@ -1491,7 +1490,6 @@ ApplicationWindow {
                 onOpened: {
                     window.calculateMultiEdgeAfterClose = false
                     window.resetUiLatencyDiagnostics()
-                    window.initializeMultiEdgePickerModel()
                     window.pickerLastContentY = multiEdgeOptionsList.contentY
                 }
                 // Do not run geometry work while the picker is visible.
@@ -1540,7 +1538,7 @@ ApplicationWindow {
                         cacheBuffer: 504
                         reuseItems: true
                         spacing: 2
-                        model: multiEdgePickerModel
+                        model: meshView.edgeCount
                         // Keep the touch target wide and force the vertical
                         // scrollbar to the physical right edge in this RTL UI.
                         LayoutMirroring.enabled: false
@@ -1573,7 +1571,7 @@ ApplicationWindow {
                         // ListView's vertical flick gesture arbitration.
                         delegate: ItemDelegate {
                             required property int index
-                            required property bool selected
+                            readonly property bool selected: window.multiEdgeSelection.indexOf(index) >= 0
                             width: ListView.view.width - multiEdgePickerScrollBar.width
                             height: 42
                             padding: 0
