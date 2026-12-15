@@ -1518,7 +1518,7 @@ ApplicationWindow {
                         color: window.gold
                         font.bold: true
                     }
-                    ListView {
+                    Flickable {
                         id: multiEdgeOptionsList
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -1526,28 +1526,80 @@ ApplicationWindow {
                         Layout.preferredHeight: 360
                         clip: true
                         interactive: true
-                        // Keep the list content locked to the finger during drag;
-                        // this isolates gesture latency from asynchronous flick settling.
-                        synchronousDrag: true
                         flickableDirection: Flickable.VerticalFlick
                         boundsBehavior: Flickable.StopAtBounds
                         maximumFlickVelocity: 6200
                         flickDeceleration: 2600
-                        // Keep only a small preloaded window around the viewport.
-                        // Fewer live delegates reduce touch-handler and binding work
-                        // while scrolling long STEP edge lists.
-                        cacheBuffer: 504
-                        reuseItems: true
-                        spacing: 2
-                        model: meshView.edgeCount
-                        // Keep the touch target wide and force the vertical
-                        // scrollbar to the physical right edge in this RTL UI.
+                        pixelAligned: false
+                        property int rowHeight: 44
+                        property int bufferRows: 3
+                        property int firstVirtualRow: Math.max(0, Math.floor(contentY / rowHeight) - bufferRows)
+                        property int virtualRowCount: Math.max(0, Math.min(
+                            meshView.edgeCount - firstVirtualRow,
+                            Math.ceil(height / rowHeight) + bufferRows * 2))
+                        contentWidth: width
+                        contentHeight: meshView.edgeCount * rowHeight
+                        // Only visible rows plus a small buffer are instantiated.
+                        // TapHandler leaves vertical drag ownership to Flickable.
+                        Item {
+                            width: multiEdgeOptionsList.width
+                            height: multiEdgeOptionsList.contentHeight
+                            Repeater {
+                                model: multiEdgeOptionsList.virtualRowCount
+                                delegate: Item {
+                                    required property int index
+                                    property int edgeIndex: multiEdgeOptionsList.firstVirtualRow + index
+                                    readonly property bool selected: window.multiEdgeSelection.indexOf(edgeIndex) >= 0
+                                    x: 0
+                                    y: edgeIndex * multiEdgeOptionsList.rowHeight
+                                    width: multiEdgeOptionsList.width - multiEdgePickerScrollBar.width
+                                    height: multiEdgeOptionsList.rowHeight - 2
+
+                                    TapHandler {
+                                        onTapped: window.toggleMultiEdge(parent.edgeIndex, !parent.selected)
+                                    }
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: 7
+                                        color: parent.selected ? "#343126" : "#182028"
+                                        border.color: parent.selected ? window.gold : window.line
+                                    }
+                                    Rectangle {
+                                        width: 20
+                                        height: 20
+                                        radius: 5
+                                        anchors.right: parent.right
+                                        anchors.rightMargin: 12
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        color: parent.selected ? "#D6AD62" : "#111820"
+                                        border.color: parent.selected ? window.gold : "#77838F"
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: parent.parent.parent.selected ? "✓" : ""
+                                            color: "#17191C"
+                                            font.pixelSize: 15
+                                            font.bold: true
+                                        }
+                                    }
+                                    Text {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 42
+                                        verticalAlignment: Text.AlignVCenter
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: "لبه شماره " + (parent.edgeIndex + 1)
+                                        color: parent.selected ? window.gold : "#E8E9EA"
+                                        font.pixelSize: 13
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
+                        }
                         LayoutMirroring.enabled: false
                         ScrollBar.vertical: ScrollBar {
                             id: multiEdgePickerScrollBar
                             policy: ScrollBar.AlwaysOn
-                            // On touch devices, let the ListView own the gesture;
-                            // keep this bar as a synchronized visual indicator.
                             interactive: true
                             minimumSize: 0.10
                             width: 24
@@ -1563,61 +1615,6 @@ ApplicationWindow {
                                 color: multiEdgePickerScrollBar.pressed ? window.gold : "#AEB8C2"
                                 opacity: multiEdgePickerScrollBar.pressed ? 1.0 : 0.92
                             }
-                        }
-                        // Use the same Qt Quick Controls delegate pattern as
-                        // the single-edge picker; it handles Android taps and
-                        // keeps vertical Flickable gestures with the ListView.
-                        // Use Qt Quick Controls' native pointer handling for
-                        // reliable Android touch selection while preserving the
-                        // ListView's vertical flick gesture arbitration.
-                        delegate: ItemDelegate {
-                            required property int index
-                            readonly property bool selected: window.multiEdgeSelection.indexOf(index) >= 0
-                            width: ListView.view.width - multiEdgePickerScrollBar.width
-                            height: 42
-                            padding: 0
-                            onClicked: window.toggleMultiEdge(index, !selected)
-                            background: Item { }
-
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: 7
-                                color: selected ? "#343126" : "#182028"
-                                border.color: selected ? window.gold : window.line
-                            }
-
-                            // Keep the checkbox in its own fixed-width area;
-                            // the edge number never shifts when selection changes.
-                            Rectangle {
-                                width: 20
-                                height: 20
-                                radius: 5
-                                anchors.right: parent.right
-                                anchors.rightMargin: 12
-                                anchors.verticalCenter: parent.verticalCenter
-                                color: selected ? "#D6AD62" : "#111820"
-                                border.color: selected ? window.gold : "#77838F"
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: selected ? "✓" : ""
-                                    color: "#17191C"
-                                    font.pixelSize: 15
-                                    font.bold: true
-                                }
-                            }
-
-                            Text {
-                                anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 42
-                                verticalAlignment: Text.AlignVCenter
-                                horizontalAlignment: Text.AlignHCenter
-                                text: "لبه شماره " + (index + 1)
-                                color: selected ? window.gold : "#E8E9EA"
-                                font.pixelSize: 13
-                                elide: Text.ElideRight
-                            }
-
                         }
                     }
                     RowLayout {
