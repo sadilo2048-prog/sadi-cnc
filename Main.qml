@@ -1576,7 +1576,7 @@ ApplicationWindow {
                                         border.color: parent.selected ? window.gold : "#77838F"
                                         Text {
                                             anchors.centerIn: parent
-                                            text: parent.parent.parent.selected ? "✓" : ""
+                                            text: parent.parent.selected ? "✓" : ""
                                             color: "#17191C"
                                             font.pixelSize: 15
                                             font.bold: true
