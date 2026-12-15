@@ -1457,6 +1457,9 @@ ApplicationWindow {
                         Layout.preferredHeight: 360
                         clip: true
                         interactive: true
+                        // Keep the list content locked to the finger during drag;
+                        // this isolates gesture latency from asynchronous flick settling.
+                        synchronousDrag: true
                         flickableDirection: Flickable.VerticalFlick
                         boundsBehavior: Flickable.StopAtBounds
                         maximumFlickVelocity: 6200
