@@ -34,6 +34,7 @@ ApplicationWindow {
     property string measurementStatus: ""
     property string measurementResult: ""
     property string selectionHint: ""
+    property string activeWorkspaceMenu: ""
     property string edgeDiagnosticReport: ""
     property double eventLoopPreviousTick: Date.now()
     property double eventLoopLastGapMs: 0
@@ -859,7 +860,13 @@ ApplicationWindow {
         standardButtons: Dialog.NoButton
         closePolicy: Popup.NoAutoClose
 
-        onOpened: Qt.callLater(function() { window.showFullScreen(); stepImporter.setImmersiveMode(true) })
+        onOpened: Qt.callLater(function() {
+            window.showFullScreen()
+            stepImporter.setImmersiveMode(true)
+            // Land directly on the full-screen model viewport; legacy controls
+            // remain in the scene only as hosts for their existing dialogs.
+            viewerScroll.contentY = Math.max(0, viewportSurface.y)
+        })
         onClosed: { stepImporter.setImmersiveMode(false); window.showNormal() }
 
         contentItem: Flickable {
@@ -873,10 +880,10 @@ ApplicationWindow {
             // keep vertical scrolling available everywhere else in the dialog.
             // Modal edge pickers own vertical gestures; disable the page Flickable
             // underneath so it cannot steal touch drags from either inner ListView.
-            interactive: !modelTapHandler.pressed
-                         && !edgePickerPopup.visible
-                         && !multiEdgePickerDialog.visible
-                         && !multiEdgeResultDialog.visible
+            // The viewport is now a fixed full-screen surface. Its own
+            // pointer handlers own rotate/pinch/pick gestures; the page must
+            // never steal those gestures as a vertical Flickable.
+            interactive: false
 
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
 
@@ -1534,11 +1541,12 @@ ApplicationWindow {
             }
 
             Rectangle {
+                id: viewportSurface
                 Layout.fillWidth: true
-                Layout.fillHeight: false
-                Layout.preferredHeight: Math.max(360, window.height - 500)
-                Layout.minimumHeight: 320
-                radius: 14
+                Layout.fillHeight: true
+                Layout.preferredHeight: window.height
+                Layout.minimumHeight: window.height
+                radius: 0
                 color: "#0D1116"
                 border.color: window.line
                 clip: true
@@ -1668,6 +1676,279 @@ ApplicationWindow {
 
                     onScaleChanged: updatePinchTransform()
                     onCentroidChanged: updatePinchTransform()
+                }
+
+                // Floating right-side workspace navigation. The panel uses
+                // translucent layers instead of a costly live blur shader.
+                Rectangle {
+                    id: workspaceRail
+                    z: 50
+                    width: 58
+                    height: 5 * 58 + 16
+                    radius: 22
+                    anchors.right: parent.right
+                    anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: "#B8141B23"
+                    border.color: "#55D6AD62"
+                    Column {
+                        anchors.fill: parent
+                        anchors.margins: 7
+                        spacing: 4
+                        Repeater {
+                            model: [
+                                { key: "project", glyph: "⌂", caption: "پروژه" },
+                                { key: "geometry", glyph: "◇", caption: "هندسه" },
+                                { key: "measure", glyph: "↔", caption: "اندازه" },
+                                { key: "view", glyph: "◉", caption: "نما" },
+                                { key: "tools", glyph: "⚙", caption: "ابزار" }
+                            ]
+                            delegate: Button {
+                                required property var modelData
+                                width: 44
+                                height: 58
+                                padding: 2
+                                onClicked: window.activeWorkspaceMenu =
+                                               window.activeWorkspaceMenu === modelData.key ? "" : modelData.key
+                                background: Rectangle {
+                                    radius: 13
+                                    color: window.activeWorkspaceMenu === modelData.key ? "#B83C3325" : "#661D2731"
+                                    border.color: window.activeWorkspaceMenu === modelData.key ? window.gold : "#334B5968"
+                                }
+                                contentItem: Column {
+                                    spacing: 1
+                                    Text {
+                                        width: 40
+                                        text: modelData.glyph
+                                        color: window.activeWorkspaceMenu === modelData.key ? window.gold : "#E4E9EF"
+                                        font.pixelSize: 21
+                                        horizontalAlignment: Text.AlignHCenter
+                                    }
+                                    Text {
+                                        width: 40
+                                        text: modelData.caption
+                                        color: "#C8D0D9"
+                                        font.pixelSize: 8
+                                        horizontalAlignment: Text.AlignHCenter
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    id: workspaceGlassPanel
+                    z: 49
+                    visible: window.activeWorkspaceMenu.length > 0
+                    width: Math.min(290, viewportSurface.width * 0.68)
+                    height: Math.min(viewportSurface.height - 36, 470)
+                    anchors.right: workspaceRail.left
+                    anchors.rightMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    radius: 22
+                    color: "#E0182029"
+                    border.color: "#77D6AD62"
+                    border.width: 1
+                    opacity: visible ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 150 } }
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        spacing: 9
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                Layout.fillWidth: true
+                                text: window.activeWorkspaceMenu === "project" ? "پروژه و فایل"
+                                      : window.activeWorkspaceMenu === "geometry" ? "انتخاب هندسه"
+                                      : window.activeWorkspaceMenu === "measure" ? "اندازه‌گیری"
+                                      : window.activeWorkspaceMenu === "view" ? "نمایشگر و دوربین"
+                                      : "ابزارهای برنامه"
+                                color: window.gold
+                                font.pixelSize: 17
+                                font.bold: true
+                            }
+                            Button {
+                                text: "×"
+                                flat: true
+                                onClicked: window.activeWorkspaceMenu = ""
+                            }
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: stepImporter.loaded ? stepImporter.modelName + "  •  " + stepImporter.dimensions
+                                                       : "مدلی بارگذاری نشده است"
+                            color: "#B8C3CE"
+                            font.pixelSize: 10
+                            wrapMode: Text.WordWrap
+                        }
+
+                        Button {
+                            visible: window.activeWorkspaceMenu === "project"
+                            Layout.fillWidth: true
+                            implicitHeight: 46
+                            text: "واردکردن فایل STEP"
+                            onClicked: {
+                                window.activeWorkspaceMenu = ""
+                                if (activeProjectId.length === 0)
+                                    projectRequiredNotice.open()
+                                else
+                                    stepFileDialog.open()
+                            }
+                        }
+                        Button {
+                            visible: window.activeWorkspaceMenu === "project"
+                            Layout.fillWidth: true
+                            implicitHeight: 46
+                            text: "بازگشت به صفحه پروژه‌ها"
+                            onClicked: {
+                                window.activeWorkspaceMenu = ""
+                                window.leaveViewer()
+                            }
+                        }
+
+                        Button {
+                            visible: window.activeWorkspaceMenu === "geometry"
+                            Layout.fillWidth: true
+                            implicitHeight: 46
+                            text: window.edgeSelectionMode ? "✓ حالت انتخاب لبه" : "انتخاب لبه"
+                            highlighted: window.edgeSelectionMode
+                            onClicked: {
+                                window.edgeSelectionMode = true
+                                meshView.showEdgeNumbers = false
+                                window.selectionHint = "حالت انتخاب لبه فعال شد؛ از فهرست شماره‌ها یا لمس مدل استفاده کن."
+                                selectedFaceInfo = ({})
+                                selectedEdgeInfo = ({})
+                                meshView.setSelectedTriangle(-1)
+                                meshView.setSelectedEdge(-1)
+                                window.activeWorkspaceMenu = ""
+                            }
+                        }
+                        Button {
+                            visible: window.activeWorkspaceMenu === "geometry"
+                            Layout.fillWidth: true
+                            implicitHeight: 46
+                            text: !window.edgeSelectionMode ? "✓ حالت انتخاب وجه" : "انتخاب وجه"
+                            highlighted: !window.edgeSelectionMode
+                            onClicked: {
+                                window.edgeSelectionMode = false
+                                meshView.showEdgeNumbers = false
+                                window.selectionHint = "حالت انتخاب وجه فعال شد؛ روی سطح مدل ضربه بزن."
+                                selectedFaceInfo = ({})
+                                selectedEdgeInfo = ({})
+                                meshView.setSelectedTriangle(-1)
+                                meshView.setSelectedEdge(-1)
+                                window.activeWorkspaceMenu = ""
+                            }
+                        }
+                        Button {
+                            visible: window.activeWorkspaceMenu === "geometry"
+                            Layout.fillWidth: true
+                            implicitHeight: 46
+                            text: "انتخاب شماره لبه"
+                            enabled: stepImporter.loaded
+                            onClicked: {
+                                window.activeWorkspaceMenu = ""
+                                meshView.showEdgeNumbers = false
+                                edgePickerPopup.open()
+                            }
+                        }
+                        Button {
+                            visible: window.activeWorkspaceMenu === "geometry"
+                            Layout.fillWidth: true
+                            implicitHeight: 46
+                            text: "عیب‌یابی انتخاب لبه"
+                            onClicked: {
+                                window.activeWorkspaceMenu = ""
+                                runEdgeDiagnostics()
+                                edgeDiagnosticsDialog.open()
+                                Qt.callLater(function() { runEdgeDiagnostics() })
+                            }
+                        }
+
+                        Button {
+                            visible: window.activeWorkspaceMenu === "measure"
+                            Layout.fillWidth: true
+                            implicitHeight: 46
+                            text: "ابزارهای اندازه‌گیری"
+                            onClicked: {
+                                window.activeWorkspaceMenu = ""
+                                measurementToolsDialog.open()
+                            }
+                        }
+                        Button {
+                            visible: window.activeWorkspaceMenu === "measure"
+                            Layout.fillWidth: true
+                            implicitHeight: 46
+                            text: "اندازه‌گیری هم‌زمان چند لبه"
+                            enabled: stepImporter.loaded && meshView.edgeCount >= 2
+                            onClicked: {
+                                window.activeWorkspaceMenu = ""
+                                multiEdgePickerDialog.open()
+                            }
+                        }
+                        Button {
+                            visible: window.activeWorkspaceMenu === "measure"
+                            Layout.fillWidth: true
+                            implicitHeight: 46
+                            text: "پاک‌کردن اندازه‌گیری"
+                            enabled: window.measurementMode || window.circleMeasurementMode || window.measurementResult.length > 0
+                            onClicked: window.resetMeasurement()
+                        }
+
+                        Button {
+                            visible: window.activeWorkspaceMenu === "view"
+                            Layout.fillWidth: true
+                            implicitHeight: 44
+                            text: "نمایش کامل مدل"
+                            onClicked: meshView.resetView()
+                        }
+                        Button {
+                            visible: window.activeWorkspaceMenu === "view"
+                            Layout.fillWidth: true
+                            implicitHeight: 44
+                            text: "بزرگ‌نمایی +"
+                            onClicked: meshView.zoomFactor = Math.min(3.2, meshView.zoomFactor + 0.15)
+                        }
+                        Button {
+                            visible: window.activeWorkspaceMenu === "view"
+                            Layout.fillWidth: true
+                            implicitHeight: 44
+                            text: "کوچک‌نمایی −"
+                            onClicked: meshView.zoomFactor = Math.max(0.45, meshView.zoomFactor - 0.15)
+                        }
+                        Button {
+                            visible: window.activeWorkspaceMenu === "view"
+                            Layout.fillWidth: true
+                            implicitHeight: 44
+                            text: "مرکز کردن مدل"
+                            onClicked: meshView.setViewTransform(meshView.zoomFactor, 0, 0)
+                        }
+
+                        Button {
+                            visible: window.activeWorkspaceMenu === "tools"
+                            Layout.fillWidth: true
+                            implicitHeight: 46
+                            text: "گزارش وضعیت انتخاب لبه"
+                            onClicked: {
+                                window.activeWorkspaceMenu = ""
+                                runEdgeDiagnostics()
+                                edgeDiagnosticsDialog.open()
+                            }
+                        }
+                        Text {
+                            visible: window.activeWorkspaceMenu === "tools"
+                            Layout.fillWidth: true
+                            text: "ابزارهای CAD/CAM و تولید G-code در حال توسعه هستند."
+                            color: "#AEB8C2"
+                            font.pixelSize: 10
+                            wrapMode: Text.WordWrap
+                        }
+                    }
                 }
             }
 
