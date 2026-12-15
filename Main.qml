@@ -40,6 +40,8 @@ ApplicationWindow {
     property double eventLoopLastGapMs: 0
     property double eventLoopMaxGapMs: 0
     property int eventLoopStallCount: 0
+    property string camSetupStatus: ""
+    property string toolLibraryStatus: ""
 
     function resetUiLatencyDiagnostics() {
         eventLoopPreviousTick = Date.now()
@@ -341,6 +343,119 @@ ApplicationWindow {
     // Per-row state prevents one selection from reevaluating every delegate.
     ListModel {
         id: multiEdgePickerModel
+    }
+
+    ListModel {
+        id: toolLibraryModel
+    }
+
+    function loadCamSetupForm() {
+        if (activeProjectId.length === 0)
+            return false
+        const setup = projectStore.camSetup(activeProjectId)
+        camMachineNameField.text = setup.machineName || "Tabriz FP4ME"
+        camControllerNameField.text = setup.controllerName || "Siemens SINUMERIK"
+        camControllerVariantField.text = setup.controllerVariant || "808D / 808DT — نیازمند تأیید"
+        camAxisCountField.text = String(setup.axisCount || 3)
+        camUnitsBox.currentIndex = setup.units === "inch" ? 1 : 0
+        camWorkOffsetField.text = setup.workOffset || "G54"
+        camStockXField.text = Number(setup.stockX || 0) > 0 ? String(setup.stockX) : ""
+        camStockYField.text = Number(setup.stockY || 0) > 0 ? String(setup.stockY) : ""
+        camStockZField.text = Number(setup.stockZ || 0) > 0 ? String(setup.stockZ) : ""
+        camFixtureNotesField.text = setup.fixtureNotes || ""
+        camSetupStatus = setup.verificationNote || "پروفایل ماشین هنوز نیازمند تأیید است."
+        return true
+    }
+
+    function saveCamSetupForm() {
+        if (activeProjectId.length === 0) {
+            projectRequiredNotice.open()
+            return
+        }
+        const setup = {
+            machineName: camMachineNameField.text,
+            controllerName: camControllerNameField.text,
+            controllerVariant: camControllerVariantField.text,
+            axisCount: Number(camAxisCountField.text),
+            units: camUnitsBox.currentIndex === 1 ? "inch" : "mm",
+            workOffset: camWorkOffsetField.text,
+            stockX: camStockXField.text,
+            stockY: camStockYField.text,
+            stockZ: camStockZField.text,
+            fixtureNotes: camFixtureNotesField.text
+        }
+        if (projectStore.saveCamSetup(activeProjectId, setup)) {
+            camSetupStatus = "تنظیمات ذخیره شد؛ اعتبارسنجی کنترلر هنوز انجام نشده است."
+            saveMessage.text = "تنظیمات ماشین و خام‌قطعه ذخیره شد."
+        } else {
+            saveMessage.text = "ذخیره ناموفق بود. نام ماشین، محور، واحد و ابعاد خام‌قطعه را بررسی کن."
+        }
+        saveNotice.open()
+    }
+
+    function refreshToolLibrary() {
+        toolLibraryModel.clear()
+        if (activeProjectId.length === 0)
+            return
+        const tools = projectStore.listTools(activeProjectId)
+        for (let i = 0; i < tools.length; ++i) {
+            const item = tools[i]
+            toolLibraryModel.append({
+                toolId: item.id,
+                toolNumber: item.toolNumber,
+                name: item.name,
+                type: item.type,
+                diameterMm: item.diameterMm,
+                fluteLengthMm: item.fluteLengthMm,
+                overallLengthMm: item.overallLengthMm,
+                flutes: item.flutes
+            })
+        }
+        toolLibraryStatus = tools.length + " ابزار در این پروژه ثبت شده است."
+    }
+
+    function openCamSetup() {
+        activeWorkspaceMenu = ""
+        if (activeProjectId.length === 0) {
+            projectRequiredNotice.open()
+            return
+        }
+        loadCamSetupForm()
+        camSetupDialog.open()
+    }
+
+    function openToolLibrary() {
+        activeWorkspaceMenu = ""
+        if (activeProjectId.length === 0) {
+            projectRequiredNotice.open()
+            return
+        }
+        refreshToolLibrary()
+        toolLibraryDialog.open()
+    }
+
+    function saveNewTool() {
+        if (activeProjectId.length === 0)
+            return
+        const result = projectStore.addTool(activeProjectId, {
+            toolNumber: Number(toolNumberField.text),
+            name: toolNameField.text,
+            type: toolTypeField.text,
+            diameterMm: toolDiameterField.text,
+            fluteLengthMm: toolFluteLengthField.text.length ? toolFluteLengthField.text : "0",
+            overallLengthMm: toolOverallLengthField.text.length ? toolOverallLengthField.text : "0",
+            flutes: Number(toolFlutesField.text),
+            material: toolMaterialField.text,
+            holder: toolHolderField.text,
+            notes: toolNotesField.text
+        })
+        if (result.ok) {
+            toolAddDialog.close()
+            refreshToolLibrary()
+            toolLibraryStatus = "ابزار T" + result.tool.toolNumber + " ذخیره شد."
+        } else {
+            toolAddError.text = result.error || "ثبت ابزار ناموفق بود."
+        }
     }
 
     Component.onCompleted: {
@@ -1960,6 +2075,20 @@ ApplicationWindow {
                             visible: window.activeWorkspaceMenu === "tools"
                             Layout.fillWidth: true
                             implicitHeight: 46
+                            text: "تنظیمات ماشین و خام‌قطعه"
+                            onClicked: openCamSetup()
+                        }
+                        Button {
+                            visible: window.activeWorkspaceMenu === "tools"
+                            Layout.fillWidth: true
+                            implicitHeight: 46
+                            text: "کتابخانه ابزار"
+                            onClicked: openToolLibrary()
+                        }
+                        Button {
+                            visible: window.activeWorkspaceMenu === "tools"
+                            Layout.fillWidth: true
+                            implicitHeight: 46
                             text: "گزارش وضعیت انتخاب لبه"
                             onClicked: {
                                 window.activeWorkspaceMenu = ""
@@ -2175,6 +2304,184 @@ ApplicationWindow {
         }
     }
 
+
+    Dialog {
+        id: camSetupDialog
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(window.width - 28, 520)
+        height: Math.min(window.height - 70, 700)
+        title: "آماده‌سازی ماشین و خام‌قطعه"
+        standardButtons: Dialog.Save | Dialog.Cancel
+        onOpened: loadCamSetupForm()
+        onAccepted: saveCamSetupForm()
+
+        contentItem: ScrollView {
+            clip: true
+            ColumnLayout {
+                width: parent.width
+                spacing: 9
+
+                Text { text: "مشخصات ماشین"; color: window.gold; font.bold: true; font.pixelSize: 14 }
+                TextField { id: camMachineNameField; Layout.fillWidth: true; placeholderText: "نام ماشین؛ مثال: Tabriz FP4ME" }
+                TextField { id: camControllerNameField; Layout.fillWidth: true; placeholderText: "کنترلر؛ مثال: Siemens SINUMERIK" }
+                TextField { id: camControllerVariantField; Layout.fillWidth: true; placeholderText: "مدل/نسخه کنترلر؛ نیازمند تأیید" }
+                RowLayout {
+                    Layout.fillWidth: true
+                    TextField { id: camAxisCountField; Layout.fillWidth: true; placeholderText: "تعداد محور؛ 3 تا 5"; inputMethodHints: Qt.ImhDigitsOnly }
+                    ComboBox { id: camUnitsBox; Layout.fillWidth: true; model: ["میلی‌متر (mm)", "اینچ (inch)"] }
+                }
+                TextField { id: camWorkOffsetField; Layout.fillWidth: true; placeholderText: "صفرقطعه؛ مثال: G54" }
+
+                Rectangle { Layout.fillWidth: true; height: 1; color: window.line }
+                Text { text: "ابعاد خام‌قطعه (میلی‌متر)"; color: window.gold; font.bold: true; font.pixelSize: 14 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    TextField { id: camStockXField; Layout.fillWidth: true; placeholderText: "X"; inputMethodHints: Qt.ImhDecimal }
+                    TextField { id: camStockYField; Layout.fillWidth: true; placeholderText: "Y"; inputMethodHints: Qt.ImhDecimal }
+                    TextField { id: camStockZField; Layout.fillWidth: true; placeholderText: "Z"; inputMethodHints: Qt.ImhDecimal }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: "ابعاد خام‌قطعه اختیاری‌اند؛ اگر وارد شوند، هر سه بُعد باید بزرگ‌تر از صفر باشند."
+                    color: window.muted; font.pixelSize: 10; wrapMode: Text.WordWrap
+                }
+                Text { text: "فیکسچر و گیره‌بندی"; color: window.gold; font.bold: true; font.pixelSize: 14 }
+                TextArea {
+                    id: camFixtureNotesField
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 78
+                    placeholderText: "توضیح گیره، فیکسچر و محدودیت‌های دسترسی ابزار"
+                    wrapMode: TextEdit.Wrap
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: camSetupStatus + "\nاین پروفایل صرفاً اطلاعات اولیه است و برای تولید G-code تأیید نشده."
+                    color: "#E3C58F"; font.pixelSize: 10; wrapMode: Text.WordWrap
+                }
+            }
+        }
+        background: Rectangle { color: "#20262D"; radius: 14; border.color: window.gold }
+    }
+
+    Dialog {
+        id: toolLibraryDialog
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(window.width - 28, 520)
+        height: Math.min(window.height - 80, 650)
+        title: "کتابخانه ابزار پروژه"
+        standardButtons: Dialog.Close
+
+        contentItem: ColumnLayout {
+            spacing: 9
+            Text {
+                Layout.fillWidth: true
+                text: toolLibraryStatus
+                color: window.muted; font.pixelSize: 11
+            }
+            ListView {
+                id: toolLibraryList
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 6
+                model: toolLibraryModel
+                delegate: Rectangle {
+                    required property string toolId
+                    required property int toolNumber
+                    required property string name
+                    required property string type
+                    required property real diameterMm
+                    required property int flutes
+                    width: toolLibraryList.width
+                    height: 66
+                    radius: 10
+                    color: "#171D24"
+                    border.color: window.line
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 9
+                        spacing: 8
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 3
+                            Text { text: "T" + toolNumber + "  •  " + name; color: "#F0F1F2"; font.bold: true; font.pixelSize: 12 }
+                            Text { text: type + "  |  Ø " + Number(diameterMm).toFixed(2) + " mm  |  " + flutes + " پره"; color: window.muted; font.pixelSize: 10 }
+                        }
+                        Button {
+                            text: "حذف"
+                            onClicked: {
+                                if (projectStore.removeTool(activeProjectId, toolId))
+                                    refreshToolLibrary()
+                            }
+                        }
+                    }
+                }
+            }
+            Text {
+                visible: toolLibraryModel.count === 0
+                Layout.fillWidth: true
+                text: "هنوز ابزاری برای این پروژه ثبت نشده است."
+                color: window.muted; horizontalAlignment: Text.AlignHCenter
+            }
+            Button {
+                Layout.fillWidth: true
+                implicitHeight: 44
+                text: "افزودن ابزار جدید"
+                highlighted: true
+                onClicked: {
+                    toolAddError.text = ""
+                    toolNumberField.text = String(toolLibraryModel.count + 1)
+                    toolNameField.text = ""
+                    toolTypeField.text = "End Mill"
+                    toolDiameterField.text = ""
+                    toolFluteLengthField.text = ""
+                    toolOverallLengthField.text = ""
+                    toolFlutesField.text = "4"
+                    toolMaterialField.text = "Carbide"
+                    toolHolderField.text = ""
+                    toolNotesField.text = ""
+                    toolAddDialog.open()
+                }
+            }
+        }
+        background: Rectangle { color: "#20262D"; radius: 14; border.color: window.gold }
+    }
+
+    Dialog {
+        id: toolAddDialog
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(window.width - 28, 460)
+        height: Math.min(window.height - 70, 660)
+        title: "ثبت ابزار جدید"
+        standardButtons: Dialog.Save | Dialog.Cancel
+        onAccepted: saveNewTool()
+
+        contentItem: ScrollView {
+            clip: true
+            ColumnLayout {
+                width: parent.width
+                spacing: 8
+                TextField { id: toolNumberField; Layout.fillWidth: true; placeholderText: "شماره ابزار T"; inputMethodHints: Qt.ImhDigitsOnly }
+                TextField { id: toolNameField; Layout.fillWidth: true; placeholderText: "نام ابزار؛ مثال: فرز انگشتی 10" }
+                TextField { id: toolTypeField; Layout.fillWidth: true; placeholderText: "نوع ابزار؛ End Mill / Drill / Face Mill" }
+                TextField { id: toolDiameterField; Layout.fillWidth: true; placeholderText: "قطر بر حسب mm؛ الزامی"; inputMethodHints: Qt.ImhDecimal }
+                RowLayout {
+                    Layout.fillWidth: true
+                    TextField { id: toolFluteLengthField; Layout.fillWidth: true; placeholderText: "طول برش mm"; inputMethodHints: Qt.ImhDecimal }
+                    TextField { id: toolOverallLengthField; Layout.fillWidth: true; placeholderText: "طول کل mm"; inputMethodHints: Qt.ImhDecimal }
+                }
+                TextField { id: toolFlutesField; Layout.fillWidth: true; placeholderText: "تعداد پره"; inputMethodHints: Qt.ImhDigitsOnly }
+                TextField { id: toolMaterialField; Layout.fillWidth: true; placeholderText: "جنس ابزار؛ مثال: Carbide" }
+                TextField { id: toolHolderField; Layout.fillWidth: true; placeholderText: "هولدر / کولت" }
+                TextArea { id: toolNotesField; Layout.fillWidth: true; Layout.preferredHeight: 70; placeholderText: "یادداشت"; wrapMode: TextEdit.Wrap }
+                Text { id: toolAddError; Layout.fillWidth: true; color: "#E6A49B"; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            }
+        }
+        background: Rectangle { color: "#20262D"; radius: 14; border.color: window.gold }
+    }
 
     Dialog {
         id: edgeDiagnosticsDialog
