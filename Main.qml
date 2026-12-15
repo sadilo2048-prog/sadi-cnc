@@ -46,6 +46,11 @@ ApplicationWindow {
     property int pickerFramesOver8Ms: 0
     property int pickerFramesOver16Ms: 0
     property int pickerFramesOver33Ms: 0
+    property real pickerLastContentY: 0
+    property real pickerMaxContentYDelta: 0
+    property int pickerScrollBarPressedFrames: 0
+    property int pickerListMovingFrames: 0
+    property int pickerContentYChangedFrames: 0
     property string camSetupStatus: ""
     property string toolLibraryStatus: ""
 
@@ -60,6 +65,11 @@ ApplicationWindow {
         pickerFramesOver8Ms = 0
         pickerFramesOver16Ms = 0
         pickerFramesOver33Ms = 0
+        pickerLastContentY = multiEdgeOptionsList.contentY
+        pickerMaxContentYDelta = 0
+        pickerScrollBarPressedFrames = 0
+        pickerListMovingFrames = 0
+        pickerContentYChangedFrames = 0
     }
 
     // Measures GUI event-loop scheduling gaps. A long gap during foreground
@@ -80,12 +90,29 @@ ApplicationWindow {
         }
     }
 
-    // Samples actual animation-frame intervals only while the multi-edge
-    // list is moving. This is intentionally separate from the 100 ms event-loop
-    // timer, which cannot reveal ordinary dropped frames.
+    // Keep the frame sampler active while the picker is visible. A drag on
+    // the attached ScrollBar can change contentY without setting ListView.moving
+    // on every Qt/platform combination, so detect actual content displacement.
     FrameAnimation {
-        running: multiEdgePickerDialog.visible && multiEdgeOptionsList.moving
+        running: multiEdgePickerDialog.visible
         onTriggered: {
+            const currentY = multiEdgeOptionsList.contentY
+            const deltaY = Math.abs(currentY - window.pickerLastContentY)
+            const listMoving = multiEdgeOptionsList.moving
+            const barPressed = multiEdgePickerScrollBar.pressed
+            window.pickerLastContentY = currentY
+
+            if (listMoving)
+                window.pickerListMovingFrames += 1
+            if (barPressed)
+                window.pickerScrollBarPressedFrames += 1
+            if (deltaY > 0.05)
+                window.pickerContentYChangedFrames += 1
+            window.pickerMaxContentYDelta = Math.max(window.pickerMaxContentYDelta, deltaY)
+
+            if (!listMoving && !barPressed && deltaY <= 0.05)
+                return
+
             const frameMs = frameTime * 1000
             if (frameMs <= 0)
                 return
@@ -126,6 +153,11 @@ ApplicationWindow {
         checks.push("میانگین زمان فریم: " + (pickerFrameSampleCount > 0 ? (pickerFrameTotalMs / pickerFrameSampleCount).toFixed(1) : "—") + " ms")
         checks.push("بیشترین فاصله بین فریم‌ها: " + pickerFrameMaxMs.toFixed(1) + " ms")
         checks.push("فریم‌های بالاتر از 8.3 / 16.7 / 33.3 ms: " + pickerFramesOver8Ms + " / " + pickerFramesOver16Ms + " / " + pickerFramesOver33Ms)
+        checks.push("فریم‌های هنگام فشردن نوار عمودی: " + pickerScrollBarPressedFrames)
+        checks.push("فریم‌های با وضعیت ListView.moving: " + pickerListMovingFrames)
+        checks.push("فریم‌های دارای تغییر contentY: " + pickerContentYChangedFrames)
+        checks.push("بیشترین جابه‌جایی contentY بین دو فریم: " + pickerMaxContentYDelta.toFixed(2))
+        checks.push("مقدار فعلی contentY: " + multiEdgeOptionsList.contentY.toFixed(2))
         checks.push("اندازه سطح رسم: " + snapshot.paintWidth + " × " + snapshot.paintHeight)
 
         const problems = []
@@ -1460,6 +1492,7 @@ ApplicationWindow {
                     window.calculateMultiEdgeAfterClose = false
                     window.resetUiLatencyDiagnostics()
                     window.initializeMultiEdgePickerModel()
+                    window.pickerLastContentY = multiEdgeOptionsList.contentY
                 }
                 // Do not run geometry work while the picker is visible.
                 // Start only after the modal has fully closed and the UI has
