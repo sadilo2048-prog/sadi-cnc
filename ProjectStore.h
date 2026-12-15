@@ -22,6 +22,14 @@ public:
     Q_INVOKABLE QString lastOpenedProjectId() const;
     Q_INVOKABLE bool setLastOpenedProject(const QString &projectId);
 
+    // CAM setup and tool data are stored per project. Machine profiles remain
+    // unverified until the exact machine/controller configuration is validated.
+    Q_INVOKABLE QVariantMap camSetup(const QString &projectId) const;
+    Q_INVOKABLE bool saveCamSetup(const QString &projectId, const QVariantMap &setup);
+    Q_INVOKABLE QVariantList listTools(const QString &projectId) const;
+    Q_INVOKABLE QVariantMap addTool(const QString &projectId, const QVariantMap &tool);
+    Q_INVOKABLE bool removeTool(const QString &projectId, const QString &toolId);
+
 private:
     QVariantMap readProject(const QString &projectId) const;
 };
