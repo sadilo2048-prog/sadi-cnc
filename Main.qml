@@ -1378,15 +1378,17 @@ ApplicationWindow {
                         // Use the same Qt Quick Controls delegate pattern as
                         // the single-edge picker; it handles Android taps and
                         // keeps vertical Flickable gestures with the ListView.
-                        // Lightweight delegate A/B: avoid Qt Quick Controls
-                        // ItemDelegate styling/layout work for thousands of rows.
-                        // TapHandler keeps taps passive so ListView can take over
-                        // vertical drags after the gesture crosses its threshold.
-                        delegate: Item {
+                        // Use Qt Quick Controls' native pointer handling for
+                        // reliable Android touch selection while preserving the
+                        // ListView's vertical flick gesture arbitration.
+                        delegate: ItemDelegate {
                             required property int index
                             required property bool selected
                             width: ListView.view.width - multiEdgePickerScrollBar.width
                             height: 42
+                            padding: 0
+                            onClicked: window.toggleMultiEdge(index, !selected)
+                            background: Item { }
 
                             Rectangle {
                                 anchors.fill: parent
@@ -1427,9 +1429,6 @@ ApplicationWindow {
                                 elide: Text.ElideRight
                             }
 
-                            TapHandler {
-                                onTapped: window.toggleMultiEdge(index, !selected)
-                            }
                         }
                     }
                     RowLayout {
