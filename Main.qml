@@ -1347,7 +1347,7 @@ ApplicationWindow {
                         // Keep only a small preloaded window around the viewport.
                         // Fewer live delegates reduce touch-handler and binding work
                         // while scrolling long STEP edge lists.
-                        cacheBuffer: 84
+                        cacheBuffer: 504
                         reuseItems: true
                         spacing: 2
                         model: multiEdgePickerModel
