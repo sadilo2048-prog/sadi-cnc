@@ -1518,7 +1518,7 @@ ApplicationWindow {
                         color: window.gold
                         font.bold: true
                     }
-                    Flickable {
+                    ListView {
                         id: multiEdgeOptionsList
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -1526,78 +1526,14 @@ ApplicationWindow {
                         Layout.preferredHeight: 360
                         clip: true
                         interactive: true
-                        // Keep content tracking the finger synchronously during scrollbar/list drags.
-                        synchronousDrag: true
                         flickableDirection: Flickable.VerticalFlick
                         boundsBehavior: Flickable.StopAtBounds
                         maximumFlickVelocity: 6200
                         flickDeceleration: 2600
-                        pixelAligned: false
-                        property int rowHeight: 44
-                        property int bufferRows: 3
-                        property int firstVirtualRow: Math.max(0, Math.floor(contentY / rowHeight) - bufferRows)
-                        property int virtualRowCount: Math.max(0, Math.min(
-                            meshView.edgeCount - firstVirtualRow,
-                            Math.ceil(height / rowHeight) + bufferRows * 2))
-                        contentWidth: width
-                        contentHeight: meshView.edgeCount * rowHeight
-                        // Only visible rows plus a small buffer are instantiated.
-                        // TapHandler leaves vertical drag ownership to Flickable.
-                        Item {
-                            width: multiEdgeOptionsList.width
-                            height: multiEdgeOptionsList.contentHeight
-                            Repeater {
-                                model: multiEdgeOptionsList.virtualRowCount
-                                delegate: Item {
-                                    required property int index
-                                    property int edgeIndex: multiEdgeOptionsList.firstVirtualRow + index
-                                    readonly property bool selected: window.multiEdgeSelection.indexOf(edgeIndex) >= 0
-                                    x: 0
-                                    y: edgeIndex * multiEdgeOptionsList.rowHeight
-                                    width: multiEdgeOptionsList.width - multiEdgePickerScrollBar.width
-                                    height: multiEdgeOptionsList.rowHeight - 2
-
-                                    TapHandler {
-                                        onTapped: window.toggleMultiEdge(parent.edgeIndex, !parent.selected)
-                                    }
-
-                                    Rectangle {
-                                        anchors.fill: parent
-                                        radius: 7
-                                        color: parent.selected ? "#343126" : "#182028"
-                                        border.color: parent.selected ? window.gold : window.line
-                                    }
-                                    Rectangle {
-                                        width: 20
-                                        height: 20
-                                        radius: 5
-                                        anchors.right: parent.right
-                                        anchors.rightMargin: 12
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        color: parent.selected ? "#D6AD62" : "#111820"
-                                        border.color: parent.selected ? window.gold : "#77838F"
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: parent.parent.selected ? "✓" : ""
-                                            color: "#17191C"
-                                            font.pixelSize: 15
-                                            font.bold: true
-                                        }
-                                    }
-                                    Text {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 10
-                                        anchors.rightMargin: 42
-                                        verticalAlignment: Text.AlignVCenter
-                                        horizontalAlignment: Text.AlignHCenter
-                                        text: "لبه شماره " + (parent.edgeIndex + 1)
-                                        color: parent.selected ? window.gold : "#E8E9EA"
-                                        font.pixelSize: 13
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                            }
-                        }
+                        cacheBuffer: 168
+                        reuseItems: true
+                        spacing: 2
+                        model: meshView.edgeCount
                         LayoutMirroring.enabled: false
                         ScrollBar.vertical: ScrollBar {
                             id: multiEdgePickerScrollBar
@@ -1616,6 +1552,48 @@ ApplicationWindow {
                                 radius: width / 2
                                 color: multiEdgePickerScrollBar.pressed ? window.gold : "#AEB8C2"
                                 opacity: multiEdgePickerScrollBar.pressed ? 1.0 : 0.92
+                            }
+                        }
+                        delegate: ItemDelegate {
+                            required property int index
+                            readonly property bool selected: window.multiEdgeSelection.indexOf(index) >= 0
+                            readonly property bool canSelect: selected || window.multiEdgeSelection.length < 12
+                            width: ListView.view.width - multiEdgePickerScrollBar.width
+                            height: 42
+                            enabled: canSelect
+                            highlighted: selected
+                            padding: 0
+                            onClicked: window.toggleMultiEdge(index, !selected)
+                            background: Rectangle {
+                                radius: 7
+                                color: selected ? "#343126" : "#182028"
+                                border.color: selected ? window.gold : window.line
+                                opacity: canSelect ? 1.0 : 0.48
+                            }
+                            contentItem: Item {
+                                Text {
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 12
+                                    anchors.right: selectedMark.left
+                                    anchors.rightMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "لبه شماره " + (index + 1)
+                                    color: selected ? window.gold : "#E8E9EA"
+                                    font.pixelSize: 13
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    id: selectedMark
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 22
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: selected ? "✓" : "○"
+                                    color: selected ? window.gold : window.muted
+                                    font.pixelSize: selected ? 16 : 13
+                                    font.bold: selected
+                                }
                             }
                         }
                     }
