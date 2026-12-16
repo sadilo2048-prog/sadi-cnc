@@ -1748,6 +1748,7 @@ ApplicationWindow {
                             }
                         }
                     }
+                    }
                     RowLayout {
                         Layout.fillWidth: true
                         Button {
