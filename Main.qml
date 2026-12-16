@@ -1526,6 +1526,8 @@ ApplicationWindow {
                         Layout.preferredHeight: 360
                         clip: true
                         interactive: true
+                        // Keep content tracking the finger synchronously during scrollbar/list drags.
+                        synchronousDrag: true
                         flickableDirection: Flickable.VerticalFlick
                         boundsBehavior: Flickable.StopAtBounds
                         maximumFlickVelocity: 6200
