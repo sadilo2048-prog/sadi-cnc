@@ -1543,46 +1543,52 @@ ApplicationWindow {
                         model: meshView.edgeCount
                         LayoutMirroring.enabled: false
 
-                        delegate: ItemDelegate {
+                        delegate: Item {
                             required property int index
                             readonly property bool selected: window.multiEdgeSelection.indexOf(index) >= 0
                             readonly property bool canSelect: selected || window.multiEdgeSelection.length < 12
                             width: ListView.view.width
                             height: 42
-                            enabled: canSelect
-                            highlighted: selected
-                            padding: 0
-                            onClicked: window.toggleMultiEdge(index, !selected)
-                            background: Rectangle {
+
+                            // TapHandler uses a passive grab, allowing the parent
+                            // ListView/Flickable to take over the same touch for scrolling.
+                            TapHandler {
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                onTapped: {
+                                    if (canSelect)
+                                        window.toggleMultiEdge(index, !selected)
+                                }
+                            }
+
+                            Rectangle {
+                                anchors.fill: parent
                                 radius: 7
                                 color: selected ? "#343126" : "#182028"
                                 border.color: selected ? window.gold : window.line
                                 opacity: canSelect ? 1.0 : 0.48
                             }
-                            contentItem: Item {
-                                Text {
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: 12
-                                    anchors.right: selectedMark.left
-                                    anchors.rightMargin: 8
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: "لبه شماره " + (index + 1)
-                                    color: selected ? window.gold : "#E8E9EA"
-                                    font.pixelSize: 13
-                                    elide: Text.ElideRight
-                                }
-                                Text {
-                                    id: selectedMark
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 12
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 22
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: selected ? "✓" : "○"
-                                    color: selected ? window.gold : window.muted
-                                    font.pixelSize: selected ? 16 : 13
-                                    font.bold: selected
-                                }
+                            Text {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 12
+                                anchors.right: selectedMark.left
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "لبه شماره " + (index + 1)
+                                color: selected ? window.gold : "#E8E9EA"
+                                font.pixelSize: 13
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                id: selectedMark
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 22
+                                horizontalAlignment: Text.AlignHCenter
+                                text: selected ? "✓" : "○"
+                                color: selected ? window.gold : window.muted
+                                font.pixelSize: selected ? 16 : 13
+                                font.bold: selected
                             }
                         }
                     }
