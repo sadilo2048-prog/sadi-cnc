@@ -150,7 +150,8 @@ ApplicationWindow {
         checks.push("فریم‌های با وضعیت ListView.moving: " + pickerListMovingFrames)
         checks.push("فریم‌های دارای تغییر contentY: " + pickerContentYChangedFrames)
         checks.push("بیشترین جابه‌جایی contentY بین دو فریم: " + pickerMaxContentYDelta.toFixed(2))
-        checks.push("مقدار فعلی contentY: " + multiEdgeOptionsList.contentY.toFixed(2))        checks.push("ListView contentY / contentHeight / height / originY: "
+        checks.push("مقدار فعلی contentY: " + multiEdgeOptionsList.contentY.toFixed(2))
+        checks.push("ListView contentY / contentHeight / height / originY: "
                     + multiEdgeOptionsList.contentY.toFixed(2) + " / "
                     + multiEdgeOptionsList.contentHeight.toFixed(2) + " / "
                     + multiEdgeOptionsList.height.toFixed(2) + " / "
