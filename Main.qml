@@ -1821,7 +1821,7 @@ ApplicationWindow {
                         boundsBehavior: Flickable.StopAtBounds
                         maximumFlickVelocity: 6200
                         flickDeceleration: 2600
-                        cacheBuffer: 168
+                        cacheBuffer: 840
                         reuseItems: true
                         spacing: 2
                         model: meshView.edgeCount
