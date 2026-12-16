@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090b10"><title>Sadi CNC | Diagnostic Lab</title>
+<style>
+:root{color-scheme:dark;--bg:#090b10;--panel:#121722;--line:#273142;--gold:#d8b46a;--muted:#9aa6b8;--text:#eef2f8;--red:#ff7272;--yellow:#f4c76b;--green:#76d6a0}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% -20%,#293246 0,transparent 45%),var(--bg);color:var(--text);font:15px/1.8 system-ui,Tahoma,sans-serif}
+main{max-width:980px;margin:auto;padding:28px 18px 60px}.top{display:flex;align-items:center;gap:14px;margin-bottom:24px}.mark{width:48px;height:48px;border:1px solid #80683c;border-radius:15px;display:grid;place-items:center;color:var(--gold);font-weight:800;font-size:22px;background:#171b22}.eyebrow{color:var(--gold);font-size:12px;letter-spacing:1.5px}.title{font-size:clamp(24px,5vw,36px);font-weight:800;margin:0}.sub{color:var(--muted);margin:3px 0 0}.panel{background:linear-gradient(145deg,#151c29ed,#10151dee);border:1px solid var(--line);border-radius:20px;padding:20px;margin:16px 0;box-shadow:0 18px 50px #0005}.panel h2{font-size:18px;margin:0 0 12px}.hint{color:var(--muted);font-size:13px;margin:0 0 12px}textarea{width:100%;min-height:210px;resize:vertical;background:#090e16;border:1px solid #303c50;border-radius:13px;padding:14px;color:#eaf0fa;font:13px/1.7 ui-monospace,monospace;direction:ltr;text-align:left}button,.filebtn{border:1px solid #8e7547;background:linear-gradient(135deg,#d9b66f,#9e7a3d);color:#17130b;font-weight:800;border-radius:12px;padding:11px 18px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;min-height:44px}button.secondary{background:#1b2432;color:var(--text);border-color:#3a4659}input[type=file]{display:none}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.status{color:var(--muted);font-size:13px;margin-top:10px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}.metric{padding:14px;border:1px solid var(--line);border-radius:14px;background:#0d131d}.metric b{display:block;font-size:25px;color:var(--gold);direction:ltr;text-align:right}.metric span{color:var(--muted);font-size:12px}.finding{padding:14px;border:1px solid var(--line);border-right:4px solid var(--yellow);border-radius:12px;margin:10px 0;background:#0d131d}.finding.bad{border-right-color:var(--red)}.finding.good{border-right-color:var(--green)}.finding strong{display:block;margin-bottom:3px}.tag{font-size:11px;color:var(--gold);margin-right:8px}.empty{color:var(--muted);text-align:center;padding:22px}.foot{color:#738096;font-size:12px;text-align:center;margin-top:24px}code{color:#e8c981;direction:ltr;unicode-bidi:embed}
+</style></head>
+<body><main>
+<header class="top"><div class="mark">S</div><div><div class="eyebrow">SADI CNC · ENGINEERING TOOLS</div><h1 class="title">آزمایشگاه عیب‌یابی</h1><p class="sub">تحلیل گزارش عملکرد، فریم‌ها و اسکرول انتخاب لبه‌ها</p></div></header>
+<section class="panel"><h2>۱. واردکردن گزارش عیب‌یاب</h2><p class="hint">فایل JSON گزارش را انتخاب کن یا متن گزارش را در کادر قرار بده. پردازش در همین مرورگر انجام می‌شود و داده‌ای ارسال نمی‌شود.</p>
+<textarea id="source" spellcheck="false" placeholder='گزارش JSON را اینجا قرار بده…'></textarea>
+<div class="actions"><label class="filebtn" for="file">انتخاب فایل JSON</label><input id="file" type="file" accept=".json,application/json"><button id="analyze">تحلیل گزارش</button><button id="sample" class="secondary">بارگذاری نمونه قبلی</button><button id="clear" class="secondary">پاک‌کردن</button></div><div class="status" id="status">منتظر دریافت گزارش…</div></section>
+<section class="panel" id="results" hidden><h2>۲. خلاصه اندازه‌گیری‌ها</h2><div class="grid" id="metrics"></div><h2 style="margin-top:22px">۳. یافته‌های قابل بررسی</h2><div id="findings"></div></section>
+<p class="foot">Sadi CNC Diagnostic Lab · نسخه آزمایشی 0.1 · تحلیل محلی، بدون آپلود گزارش</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const aliases={
+edges:["تعداد گزینه‌های فهرست","تعداد لبه‌ها","edgeCount","edges"],
+frames:["فریم‌های نمونه‌برداری‌شده هنگام حرکت فهرست","scrollFrames","frames"],
+avg:["میانگین زمان فریم","میانگین زمان هر فریم","averageFrameMs"],
+maxGap:["بیشترین فاصله بین فریم‌ها","maxFrameGapMs"],
+over16:["فریم‌های بالاتر از 16.7 ms","framesOver16ms"],
+contentChanges:["تعداد فریم‌های دارای تغییر contentY","contentYChanges"],
+maxDelta:["بیشترین جابه‌جایی contentY بین دو فریم","maxContentDelta"],
+draws:["دفعات رسم نمایشگر","renderCount"],
+loopPause:["بیشترین مکث ثبت‌شده","maxEventLoopPauseMs"],
+moving:["تعداد فریم‌های دارای وضعیت multiEdgeOptionsList.moving","movingFrames"]
+};
+function flatten(x,out={}){if(!x||typeof x!=="object")return out;for(const [k,v] of Object.entries(x)){if(v&&typeof v==="object")flatten(v,out);else out[k]=v}return out}
+function num(flat,names){for(const name of names){if(flat[name]!==undefined){const n=Number(String(flat[name]).replace(/[^0-9.+-]/g,""));if(Number.isFinite(n))return n}}return null}
+function fa(n){return n===null?"—":new Intl.NumberFormat("fa-IR",{maximumFractionDigits:2}).format(n)}
+function addFinding(kind,title,body){const d=document.createElement("div");d.className="finding "+kind;const s=document.createElement("strong");s.textContent=title;const p=document.createElement("div");p.textContent=body;d.append(s,p);$("findings").append(d)}
+function analyze(raw){let data;try{data=JSON.parse(raw)}catch(e){$("status").textContent="خطا: متن ورودی JSON معتبر نیست. اگر گزارش متنی است، ابتدا آن را به JSON تبدیل کن.";return}
+const f=flatten(data),v={};for(const [k,a] of Object.entries(aliases))v[k]=num(f,a);
+$("metrics").replaceChildren();const cards=[["لبه‌های فهرست",v.edges],["فریم‌های ثبت‌شده",v.frames],["میانگین فریم (ms)",v.avg],["بیشترین فاصله فریم (ms)",v.maxGap],["فریم‌های بالای 16.7ms",v.over16],["تغییرات contentY",v.contentChanges],["بیشترین جهش contentY",v.maxDelta],["مکث Event Loop (ms)",v.loopPause]];
+for(const [label,value] of cards){const d=document.createElement("div");d.className="metric";const b=document.createElement("b");b.textContent=fa(value);const s=document.createElement("span");s.textContent=label;d.append(b,s);$("metrics").append(d)}
+$("findings").replaceChildren();let count=0;
+if(v.avg!==null&&v.avg>16.7){addFinding("bad","میانگین فریم از بودجه 60fps بیشتر است","میانگین بالاتر از 16.7ms می‌تواند به افت نرخ فریم منجر شود. مسیر محاسبات و رسم در زمان اسکرول باید پروفایل شود.");count++}
+if(v.over16!==null&&v.frames!==null&&v.frames>0&&v.over16/v.frames>.1){addFinding("bad","تعداد قابل توجهی فریم کند ثبت شده","بیش از ۱۰٪ فریم‌ها از 16.7ms عبور کرده‌اند. هم‌زمانی اسکرول با محاسبات هندسی و بازسازی delegateها بررسی شود.");count++}
+if(v.maxDelta!==null&&v.maxDelta>120){addFinding("bad","جهش بزرگ contentY","تغییر بسیار بزرگ موقعیت محتوا بین دو نمونه می‌تواند نشانه نگاشت نادرست thumb به contentY، پرش موقعیت یا ثبت نمونه‌های نامنظم باشد؛ به‌تنهایی اثبات لگ پردازشی نیست.");count++}
+if(v.maxGap!==null&&v.maxGap>50){addFinding("bad","فاصله زیاد بین نمونه‌های فریم","نمونه‌برداری فریم‌ها پیوسته نیست یا UI برای مدتی پاسخ نداده است. بررسی کنید زمان‌سنج در پس‌زمینه/تعلیق برنامه نیز فعال بوده یا نه.");count++}
+if(v.loopPause!==null&&v.loopPause>500){addFinding("bad","مکث طولانی Event Loop","مکث ثبت‌شده از ۵۰۰ms بیشتر است. باید زمان وقوع و وضعیت foreground/background مشخص شود تا مکث‌های زمان تعلیق برنامه با لگ واقعی UI اشتباه نشوند.");count++}
+if(v.frames!==null&&v.contentChanges!==null&&v.frames>0&&v.contentChanges/v.frames<.35){addFinding("","تغییر کم contentY نسبت به فریم‌ها","در کمتر از ۳۵٪ نمونه‌ها contentY تغییر کرده است. اگر این گزارش هنگام کشیدن thumb تهیه شده، همگام‌سازی ScrollBar و Flickable/ListView بررسی شود.");count++}
+if(v.moving!==null&&v.moving===0){addFinding("","حرکت ListView در گزارش ثبت نشده","اگر کنترل واقعی Flickable است، باید property درست یعنی multiEdgeOptionsList.moving ثبت شود؛ صفر بودن ListView.moving به‌تنهایی قابل استناد نیست.");count++}
+if(!count)addFinding("good","یافته قطعی از قواعد اولیه به دست نیامد","این نتیجه به معنی سالم بودن اسکرول نیست؛ برای تحلیل دقیق‌تر باید نمونه‌های زمان‌دار حین لمس thumb و حرکت contentY ثبت شوند.");
+$("results").hidden=false;$("status").textContent="تحلیل تمام شد. "+count+" مورد برای بررسی ثبت شد. این قواعد غربالگری‌اند، نه تشخیص قطعی علت.";
+}
+$("analyze").onclick=()=>analyze($("source").value.trim());
+$("clear").onclick=()=>{$("source").value="";$("results").hidden=true;$("status").textContent="گزارش پاک شد."};
+$("file").onchange=async e=>{const file=e.target.files[0];if(file){$("source").value=await file.text();$("status").textContent="فایل بارگذاری شد: "+file.name}};
+$("sample").onclick=()=>{$("source").value=JSON.stringify({"تعداد گزینه‌های فهرست":180,"فریم‌های نمونه‌برداری‌شده هنگام حرکت فهرست":141,"میانگین زمان فریم":8.2,"بیشترین فاصله بین فریم‌ها":12,"فریم‌های بالاتر از 16.7 ms":0,"تعداد فریم‌های دارای تغییر contentY":34,"بیشترین جابه‌جایی contentY بین دو فریم":615.97,"دفعات رسم نمایشگر":356,"بیشترین مکث ثبت‌شده":252883,"تعداد فریم‌های دارای وضعیت multiEdgeOptionsList.moving":0},null,2);$("status").textContent="نمونه گزارش قبلی بارگذاری شد؛ برای آزمایش روی «تحلیل گزارش» بزن."};
+</script></body></html>
