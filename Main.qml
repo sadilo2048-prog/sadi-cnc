@@ -1677,6 +1677,14 @@ ApplicationWindow {
                                     window.pickerLastBarEventTime = now
                                 }
                             }
+                            // Observe touch on the ScrollBar itself, not through
+                            // a transparent overlay above it. This keeps the
+                            // native ScrollBar as the actual hit-test target.
+                            PointHandler {
+                                id: multiEdgePickerPointerHandler
+                                acceptedDevices: PointerDevice.TouchScreen | PointerDevice.TouchPad
+                                acceptedButtons: Qt.NoButton
+                            }
                             background: Rectangle {
                                 radius: width / 2
                                 color: "#10161D"
@@ -1728,23 +1736,6 @@ ApplicationWindow {
                                     font.pixelSize: selected ? 16 : 13
                                     font.bold: selected
                                 }
-                            }
-                        }
-                        Item {
-                            id: multiEdgePointerProbeLayer
-                            anchors.top: parent.top
-                            anchors.bottom: parent.bottom
-                            anchors.right: parent.right
-                            width: multiEdgePickerScrollBar.width
-                            z: 30
-                            visible: multiEdgePickerDialog.visible
-
-                            // A passive grab records the finger without stealing
-                            // the drag from ScrollBar's own pointer handler.
-                            PointHandler {
-                                id: multiEdgePickerPointerHandler
-                                acceptedDevices: PointerDevice.TouchScreen | PointerDevice.TouchPad
-                                acceptedButtons: Qt.NoButton
                             }
                         }
                     }
