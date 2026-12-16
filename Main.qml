@@ -63,6 +63,14 @@ ApplicationWindow {
     property real pickerMaxContentYEventDelta: 0
     property real pickerMaxContentYEventGapMs: 0
     property var pickerRecentSamples: []
+    property int pickerPointerActiveFrames: 0
+    property int pickerPointerMovementFrames: 0
+    property real pickerLastPointerY: 0
+    property double pickerLastPointerMoveTime: 0
+    property double pickerMaxPointerMoveGapMs: 0
+    property real pickerMaxPointerYDelta: 0
+    property bool pickerPointerWasActive: false
+    property var pickerPointerSamples: []
     property string camSetupStatus: ""
     property string toolLibraryStatus: ""
 
@@ -93,6 +101,14 @@ ApplicationWindow {
         pickerMaxContentYEventDelta = 0
         pickerMaxContentYEventGapMs = 0
         pickerRecentSamples = []
+        pickerPointerActiveFrames = 0
+        pickerPointerMovementFrames = 0
+        pickerLastPointerY = 0
+        pickerLastPointerMoveTime = 0
+        pickerMaxPointerMoveGapMs = 0
+        pickerMaxPointerYDelta = 0
+        pickerPointerWasActive = false
+        pickerPointerSamples = []
     }
 
     // Measures GUI event-loop scheduling gaps. A long gap during foreground
@@ -123,7 +139,41 @@ ApplicationWindow {
             const deltaY = Math.abs(currentY - window.pickerLastContentY)
             const listMoving = multiEdgeOptionsList.moving
             const barPressed = multiEdgePickerScrollBar.pressed
+            const pointerActive = multiEdgePickerPointerHandler.active
             window.pickerLastContentY = currentY
+
+            // PointHandler passively observes the finger while the native
+            // ScrollBar keeps its normal exclusive drag handling.
+            if (pointerActive) {
+                const now = Date.now()
+                const pointerY = multiEdgePickerPointerHandler.point.position.y
+                const pointerDelta = Math.abs(pointerY - window.pickerLastPointerY)
+                window.pickerPointerActiveFrames += 1
+                if (!window.pickerPointerWasActive) {
+                    window.pickerLastPointerY = pointerY
+                    window.pickerLastPointerMoveTime = now
+                } else if (pointerDelta > 0.25) {
+                    const pointerGap = now - window.pickerLastPointerMoveTime
+                    window.pickerPointerMovementFrames += 1
+                    window.pickerMaxPointerMoveGapMs = Math.max(window.pickerMaxPointerMoveGapMs, pointerGap)
+                    window.pickerMaxPointerYDelta = Math.max(window.pickerMaxPointerYDelta, pointerDelta)
+                    window.pickerLastPointerY = pointerY
+                    window.pickerLastPointerMoveTime = now
+                    window.pickerPointerSamples.push(
+                        "t=" + now + ", fy=" + pointerY.toFixed(1)
+                        + ", vy=" + multiEdgePickerPointerHandler.point.velocity.y.toFixed(1)
+                        + ", bp=" + multiEdgePickerScrollBar.position.toFixed(4)
+                        + ", cy=" + currentY.toFixed(1)
+                        + ", pressed=" + (barPressed ? "1" : "0"))
+                    if (window.pickerPointerSamples.length > 24)
+                        window.pickerPointerSamples.shift()
+                }
+            } else if (window.pickerPointerWasActive) {
+                window.pickerPointerSamples.push("t=" + Date.now() + ", finger=RELEASE")
+                if (window.pickerPointerSamples.length > 24)
+                    window.pickerPointerSamples.shift()
+            }
+            window.pickerPointerWasActive = pointerActive
 
             if (barPressed) {
                 window.pickerRecentSamples.push(
@@ -208,6 +258,12 @@ ApplicationWindow {
         checks.push("تعداد رویدادهای contentY هنگام لمس: " + pickerContentYEvents)
         checks.push("بیشترین تغییر contentY در یک رویداد: " + pickerMaxContentYEventDelta.toFixed(2) + " px")
         checks.push("بیشترین فاصله زمانی رویدادهای contentY: " + pickerMaxContentYEventGapMs.toFixed(1) + " ms")
+        checks.push("PointHandler فعال هنگام بررسی: " + (multiEdgePickerPointerHandler.active ? "بله" : "خیر"))
+        checks.push("فریم‌های مشاهده‌شده با لمس فعال: " + pickerPointerActiveFrames)
+        checks.push("فریم‌های دارای تغییر مختصات انگشت: " + pickerPointerMovementFrames)
+        checks.push("بیشترین فاصله بین تغییرات مشاهده‌شده انگشت: " + pickerMaxPointerMoveGapMs.toFixed(1) + " ms")
+        checks.push("بیشترین جابه‌جایی Y انگشت بین نمونه‌ها: " + pickerMaxPointerYDelta.toFixed(2) + " px")
+        checks.push("نمونه‌های انگشت/نوار/محتوا: " + pickerPointerSamples.join(" | "))
         checks.push("نمونه‌های آخر position/contentY: " + pickerRecentSamples.join(" | "))
         checks.push("اندازه سطح رسم: " + snapshot.paintWidth + " × " + snapshot.paintHeight)
 
@@ -1568,13 +1624,17 @@ ApplicationWindow {
                         color: window.gold
                         font.bold: true
                     }
-                    ListView {
-                        id: multiEdgeOptionsList
+                    Item {
+                        id: multiEdgeListSurface
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         Layout.minimumHeight: 150
                         Layout.preferredHeight: 360
-                        clip: true
+
+                        ListView {
+                            id: multiEdgeOptionsList
+                            anchors.fill: parent
+                            clip: true
                         interactive: true
                         flickableDirection: Flickable.VerticalFlick
                         boundsBehavior: Flickable.StopAtBounds
@@ -1668,6 +1728,23 @@ ApplicationWindow {
                                     font.pixelSize: selected ? 16 : 13
                                     font.bold: selected
                                 }
+                            }
+                        }
+                        Item {
+                            id: multiEdgePointerProbeLayer
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            anchors.right: parent.right
+                            width: multiEdgePickerScrollBar.width
+                            z: 30
+                            visible: multiEdgePickerDialog.visible
+
+                            // A passive grab records the finger without stealing
+                            // the drag from ScrollBar's own pointer handler.
+                            PointHandler {
+                                id: multiEdgePickerPointerHandler
+                                acceptedDevices: PointerDevice.TouchScreen | PointerDevice.TouchPad
+                                acceptedButtons: Qt.NoButton
                             }
                         }
                     }
