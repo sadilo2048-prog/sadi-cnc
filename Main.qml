@@ -52,6 +52,17 @@ ApplicationWindow {
     property int pickerScrollBarPressedFrames: 0
     property int pickerListMovingFrames: 0
     property int pickerContentYChangedFrames: 0
+    property int pickerBarPositionEvents: 0
+    property int pickerContentYEvents: 0
+    property real pickerLastBarPosition: 0
+    property double pickerLastBarEventTime: 0
+    property real pickerMaxBarPositionDelta: 0
+    property real pickerMaxBarEventGapMs: 0
+    property real pickerLastContentYEventValue: 0
+    property double pickerLastContentYEventTime: 0
+    property real pickerMaxContentYEventDelta: 0
+    property real pickerMaxContentYEventGapMs: 0
+    property var pickerRecentSamples: []
     property string camSetupStatus: ""
     property string toolLibraryStatus: ""
 
@@ -71,6 +82,17 @@ ApplicationWindow {
         pickerScrollBarPressedFrames = 0
         pickerListMovingFrames = 0
         pickerContentYChangedFrames = 0
+        pickerBarPositionEvents = 0
+        pickerContentYEvents = 0
+        pickerLastBarPosition = multiEdgePickerScrollBar.position
+        pickerLastBarEventTime = Date.now()
+        pickerMaxBarPositionDelta = 0
+        pickerMaxBarEventGapMs = 0
+        pickerLastContentYEventValue = multiEdgeOptionsList.contentY
+        pickerLastContentYEventTime = Date.now()
+        pickerMaxContentYEventDelta = 0
+        pickerMaxContentYEventGapMs = 0
+        pickerRecentSamples = []
     }
 
     // Measures GUI event-loop scheduling gaps. A long gap during foreground
@@ -102,6 +124,15 @@ ApplicationWindow {
             const listMoving = multiEdgeOptionsList.moving
             const barPressed = multiEdgePickerScrollBar.pressed
             window.pickerLastContentY = currentY
+
+            if (barPressed) {
+                window.pickerRecentSamples.push(
+                    "p=" + multiEdgePickerScrollBar.position.toFixed(4)
+                    + ", y=" + currentY.toFixed(1)
+                    + ", vp=" + multiEdgePickerScrollBar.visualPosition.toFixed(4))
+                if (window.pickerRecentSamples.length > 18)
+                    window.pickerRecentSamples.shift()
+            }
 
             if (listMoving)
                 window.pickerListMovingFrames += 1
@@ -159,6 +190,25 @@ ApplicationWindow {
         checks.push("فریم‌های دارای تغییر contentY: " + pickerContentYChangedFrames)
         checks.push("بیشترین جابه‌جایی contentY بین دو فریم: " + pickerMaxContentYDelta.toFixed(2))
         checks.push("مقدار فعلی contentY: " + multiEdgeOptionsList.contentY.toFixed(2))
+        checks.push("ScrollBar position / visualPosition / size: "
+                    + multiEdgePickerScrollBar.position.toFixed(4) + " / "
+                    + multiEdgePickerScrollBar.visualPosition.toFixed(4) + " / "
+                    + multiEdgePickerScrollBar.size.toFixed(4))
+        checks.push("ListView contentY / contentHeight / height / originY: "
+                    + multiEdgeOptionsList.contentY.toFixed(2) + " / "
+                    + multiEdgeOptionsList.contentHeight.toFixed(2) + " / "
+                    + multiEdgeOptionsList.height.toFixed(2) + " / "
+                    + multiEdgeOptionsList.originY.toFixed(2))
+        checks.push("visibleArea yPosition / heightRatio: "
+                    + multiEdgeOptionsList.visibleArea.yPosition.toFixed(4) + " / "
+                    + multiEdgeOptionsList.visibleArea.heightRatio.toFixed(4))
+        checks.push("تعداد رویدادهای ScrollBar.position هنگام لمس: " + pickerBarPositionEvents)
+        checks.push("بیشترین تغییر position در یک رویداد: " + pickerMaxBarPositionDelta.toFixed(5))
+        checks.push("بیشترین فاصله زمانی رویدادهای position: " + pickerMaxBarEventGapMs.toFixed(1) + " ms")
+        checks.push("تعداد رویدادهای contentY هنگام لمس: " + pickerContentYEvents)
+        checks.push("بیشترین تغییر contentY در یک رویداد: " + pickerMaxContentYEventDelta.toFixed(2) + " px")
+        checks.push("بیشترین فاصله زمانی رویدادهای contentY: " + pickerMaxContentYEventGapMs.toFixed(1) + " ms")
+        checks.push("نمونه‌های آخر position/contentY: " + pickerRecentSamples.join(" | "))
         checks.push("اندازه سطح رسم: " + snapshot.paintWidth + " × " + snapshot.paintHeight)
 
         const problems = []
@@ -1535,6 +1585,18 @@ ApplicationWindow {
                         spacing: 2
                         model: meshView.edgeCount
                         LayoutMirroring.enabled: false
+                        onContentYChanged: {
+                            if (multiEdgePickerDialog.visible && multiEdgePickerScrollBar.pressed) {
+                                const now = Date.now()
+                                const delta = Math.abs(contentY - window.pickerLastContentYEventValue)
+                                const gap = now - window.pickerLastContentYEventTime
+                                window.pickerContentYEvents += 1
+                                window.pickerMaxContentYEventDelta = Math.max(window.pickerMaxContentYEventDelta, delta)
+                                window.pickerMaxContentYEventGapMs = Math.max(window.pickerMaxContentYEventGapMs, gap)
+                                window.pickerLastContentYEventValue = contentY
+                                window.pickerLastContentYEventTime = now
+                            }
+                        }
                         ScrollBar.vertical: ScrollBar {
                             id: multiEdgePickerScrollBar
                             policy: ScrollBar.AlwaysOn
@@ -1543,6 +1605,18 @@ ApplicationWindow {
                             width: 24
                             z: 20
                             LayoutMirroring.enabled: false
+                            onPositionChanged: {
+                                if (multiEdgePickerDialog.visible && pressed) {
+                                    const now = Date.now()
+                                    const delta = Math.abs(position - window.pickerLastBarPosition)
+                                    const gap = now - window.pickerLastBarEventTime
+                                    window.pickerBarPositionEvents += 1
+                                    window.pickerMaxBarPositionDelta = Math.max(window.pickerMaxBarPositionDelta, delta)
+                                    window.pickerMaxBarEventGapMs = Math.max(window.pickerMaxBarEventGapMs, gap)
+                                    window.pickerLastBarPosition = position
+                                    window.pickerLastBarEventTime = now
+                                }
+                            }
                             background: Rectangle {
                                 radius: width / 2
                                 color: "#10161D"
