@@ -49,28 +49,13 @@ ApplicationWindow {
     property int pickerFramesOver33Ms: 0
     property real pickerLastContentY: 0
     property real pickerMaxContentYDelta: 0
-    property int pickerScrollBarPressedFrames: 0
     property int pickerListMovingFrames: 0
     property int pickerContentYChangedFrames: 0
-    property int pickerBarPositionEvents: 0
     property int pickerContentYEvents: 0
-    property real pickerLastBarPosition: 0
-    property double pickerLastBarEventTime: 0
-    property real pickerMaxBarPositionDelta: 0
-    property real pickerMaxBarEventGapMs: 0
     property real pickerLastContentYEventValue: 0
     property double pickerLastContentYEventTime: 0
     property real pickerMaxContentYEventDelta: 0
     property real pickerMaxContentYEventGapMs: 0
-    property var pickerRecentSamples: []
-    property int pickerPointerActiveFrames: 0
-    property int pickerPointerMovementFrames: 0
-    property real pickerLastPointerY: 0
-    property double pickerLastPointerMoveTime: 0
-    property double pickerMaxPointerMoveGapMs: 0
-    property real pickerMaxPointerYDelta: 0
-    property bool pickerPointerWasActive: false
-    property var pickerPointerSamples: []
     property string camSetupStatus: ""
     property string toolLibraryStatus: ""
 
@@ -87,28 +72,13 @@ ApplicationWindow {
         pickerFramesOver33Ms = 0
         pickerLastContentY = multiEdgeOptionsList.contentY
         pickerMaxContentYDelta = 0
-        pickerScrollBarPressedFrames = 0
         pickerListMovingFrames = 0
         pickerContentYChangedFrames = 0
-        pickerBarPositionEvents = 0
         pickerContentYEvents = 0
-        pickerLastBarPosition = multiEdgePickerScrollBar.position
-        pickerLastBarEventTime = Date.now()
-        pickerMaxBarPositionDelta = 0
-        pickerMaxBarEventGapMs = 0
         pickerLastContentYEventValue = multiEdgeOptionsList.contentY
         pickerLastContentYEventTime = Date.now()
         pickerMaxContentYEventDelta = 0
         pickerMaxContentYEventGapMs = 0
-        pickerRecentSamples = []
-        pickerPointerActiveFrames = 0
-        pickerPointerMovementFrames = 0
-        pickerLastPointerY = 0
-        pickerLastPointerMoveTime = 0
-        pickerMaxPointerMoveGapMs = 0
-        pickerMaxPointerYDelta = 0
-        pickerPointerWasActive = false
-        pickerPointerSamples = []
     }
 
     // Measures GUI event-loop scheduling gaps. A long gap during foreground
@@ -129,84 +99,26 @@ ApplicationWindow {
         }
     }
 
-    // Keep the frame sampler active while the picker is visible. A drag on
-    // the attached ScrollBar can change contentY without setting ListView.moving
-    // on every Qt/platform combination, so detect actual content displacement.
+    // Sample ListView motion only; the edge picker scrolls directly by touch.
     FrameAnimation {
         running: multiEdgePickerDialog.visible
         onTriggered: {
             const currentY = multiEdgeOptionsList.contentY
             const deltaY = Math.abs(currentY - window.pickerLastContentY)
             const listMoving = multiEdgeOptionsList.moving
-            const barPressed = multiEdgePickerScrollBar.pressed
-            const pointerActive = multiEdgePickerPointerHandler.active
             window.pickerLastContentY = currentY
-
-            // PointHandler passively observes the finger while the native
-            // ScrollBar keeps its normal exclusive drag handling.
-            if (pointerActive) {
-                const now = Date.now()
-                const pointerY = multiEdgePickerPointerHandler.point.position.y
-                const pointerDelta = Math.abs(pointerY - window.pickerLastPointerY)
-                window.pickerPointerActiveFrames += 1
-                if (!window.pickerPointerWasActive) {
-                    window.pickerLastPointerY = pointerY
-                    window.pickerLastPointerMoveTime = now
-                } else if (pointerDelta > 0.25) {
-                    const pointerGap = now - window.pickerLastPointerMoveTime
-                    window.pickerPointerMovementFrames += 1
-                    window.pickerMaxPointerMoveGapMs = Math.max(window.pickerMaxPointerMoveGapMs, pointerGap)
-                    window.pickerMaxPointerYDelta = Math.max(window.pickerMaxPointerYDelta, pointerDelta)
-                    window.pickerLastPointerY = pointerY
-                    window.pickerLastPointerMoveTime = now
-                    window.pickerPointerSamples.push(
-                        "t=" + now + ", fy=" + pointerY.toFixed(1)
-                        + ", vy=" + multiEdgePickerPointerHandler.point.velocity.y.toFixed(1)
-                        + ", bp=" + multiEdgePickerScrollBar.position.toFixed(4)
-                        + ", cy=" + currentY.toFixed(1)
-                        + ", pressed=" + (barPressed ? "1" : "0"))
-                    if (window.pickerPointerSamples.length > 24)
-                        window.pickerPointerSamples.shift()
-                }
-            } else if (window.pickerPointerWasActive) {
-                window.pickerPointerSamples.push("t=" + Date.now() + ", finger=RELEASE")
-                if (window.pickerPointerSamples.length > 24)
-                    window.pickerPointerSamples.shift()
-            }
-            window.pickerPointerWasActive = pointerActive
-
-            if (barPressed) {
-                window.pickerRecentSamples.push(
-                    "p=" + multiEdgePickerScrollBar.position.toFixed(4)
-                    + ", y=" + currentY.toFixed(1)
-                    + ", vp=" + multiEdgePickerScrollBar.visualPosition.toFixed(4))
-                if (window.pickerRecentSamples.length > 18)
-                    window.pickerRecentSamples.shift()
-            }
-
-            if (listMoving)
-                window.pickerListMovingFrames += 1
-            if (barPressed)
-                window.pickerScrollBarPressedFrames += 1
-            if (deltaY > 0.05)
-                window.pickerContentYChangedFrames += 1
+            if (listMoving) window.pickerListMovingFrames += 1
+            if (deltaY > 0.05) window.pickerContentYChangedFrames += 1
             window.pickerMaxContentYDelta = Math.max(window.pickerMaxContentYDelta, deltaY)
-
-            if (!listMoving && !barPressed && deltaY <= 0.05)
-                return
-
+            if (!listMoving && deltaY <= 0.05) return
             const frameMs = frameTime * 1000
-            if (frameMs <= 0)
-                return
+            if (frameMs <= 0) return
             window.pickerFrameSampleCount += 1
             window.pickerFrameTotalMs += frameMs
             window.pickerFrameMaxMs = Math.max(window.pickerFrameMaxMs, frameMs)
-            if (frameMs > 8.3)
-                window.pickerFramesOver8Ms += 1
-            if (frameMs > 16.7)
-                window.pickerFramesOver16Ms += 1
-            if (frameMs > 33.3)
-                window.pickerFramesOver33Ms += 1
+            if (frameMs > 8.3) window.pickerFramesOver8Ms += 1
+            if (frameMs > 16.7) window.pickerFramesOver16Ms += 1
+            if (frameMs > 33.3) window.pickerFramesOver33Ms += 1
         }
     }
 
@@ -235,16 +147,10 @@ ApplicationWindow {
         checks.push("میانگین زمان فریم: " + (pickerFrameSampleCount > 0 ? (pickerFrameTotalMs / pickerFrameSampleCount).toFixed(1) : "—") + " ms")
         checks.push("بیشترین فاصله بین فریم‌ها: " + pickerFrameMaxMs.toFixed(1) + " ms")
         checks.push("فریم‌های بالاتر از 8.3 / 16.7 / 33.3 ms: " + pickerFramesOver8Ms + " / " + pickerFramesOver16Ms + " / " + pickerFramesOver33Ms)
-        checks.push("فریم‌های هنگام فشردن نوار عمودی: " + pickerScrollBarPressedFrames)
         checks.push("فریم‌های با وضعیت ListView.moving: " + pickerListMovingFrames)
         checks.push("فریم‌های دارای تغییر contentY: " + pickerContentYChangedFrames)
         checks.push("بیشترین جابه‌جایی contentY بین دو فریم: " + pickerMaxContentYDelta.toFixed(2))
-        checks.push("مقدار فعلی contentY: " + multiEdgeOptionsList.contentY.toFixed(2))
-        checks.push("ScrollBar position / visualPosition / size: "
-                    + multiEdgePickerScrollBar.position.toFixed(4) + " / "
-                    + multiEdgePickerScrollBar.visualPosition.toFixed(4) + " / "
-                    + multiEdgePickerScrollBar.size.toFixed(4))
-        checks.push("ListView contentY / contentHeight / height / originY: "
+        checks.push("مقدار فعلی contentY: " + multiEdgeOptionsList.contentY.toFixed(2))        checks.push("ListView contentY / contentHeight / height / originY: "
                     + multiEdgeOptionsList.contentY.toFixed(2) + " / "
                     + multiEdgeOptionsList.contentHeight.toFixed(2) + " / "
                     + multiEdgeOptionsList.height.toFixed(2) + " / "
@@ -252,19 +158,9 @@ ApplicationWindow {
         checks.push("visibleArea yPosition / heightRatio: "
                     + multiEdgeOptionsList.visibleArea.yPosition.toFixed(4) + " / "
                     + multiEdgeOptionsList.visibleArea.heightRatio.toFixed(4))
-        checks.push("تعداد رویدادهای ScrollBar.position هنگام لمس: " + pickerBarPositionEvents)
-        checks.push("بیشترین تغییر position در یک رویداد: " + pickerMaxBarPositionDelta.toFixed(5))
-        checks.push("بیشترین فاصله زمانی رویدادهای position: " + pickerMaxBarEventGapMs.toFixed(1) + " ms")
         checks.push("تعداد رویدادهای contentY هنگام لمس: " + pickerContentYEvents)
         checks.push("بیشترین تغییر contentY در یک رویداد: " + pickerMaxContentYEventDelta.toFixed(2) + " px")
         checks.push("بیشترین فاصله زمانی رویدادهای contentY: " + pickerMaxContentYEventGapMs.toFixed(1) + " ms")
-        checks.push("PointHandler فعال هنگام بررسی: " + (multiEdgePickerPointerHandler.active ? "بله" : "خیر"))
-        checks.push("فریم‌های مشاهده‌شده با لمس فعال: " + pickerPointerActiveFrames)
-        checks.push("فریم‌های دارای تغییر مختصات انگشت: " + pickerPointerMovementFrames)
-        checks.push("بیشترین فاصله بین تغییرات مشاهده‌شده انگشت: " + pickerMaxPointerMoveGapMs.toFixed(1) + " ms")
-        checks.push("بیشترین جابه‌جایی Y انگشت بین نمونه‌ها: " + pickerMaxPointerYDelta.toFixed(2) + " px")
-        checks.push("نمونه‌های انگشت/نوار/محتوا: " + pickerPointerSamples.join(" | "))
-        checks.push("نمونه‌های آخر position/contentY: " + pickerRecentSamples.join(" | "))
         checks.push("اندازه سطح رسم: " + snapshot.paintWidth + " × " + snapshot.paintHeight)
 
         const problems = []
@@ -1645,62 +1541,12 @@ ApplicationWindow {
                         spacing: 2
                         model: meshView.edgeCount
                         LayoutMirroring.enabled: false
-                        onContentYChanged: {
-                            if (multiEdgePickerDialog.visible && multiEdgePickerScrollBar.pressed) {
-                                const now = Date.now()
-                                const delta = Math.abs(contentY - window.pickerLastContentYEventValue)
-                                const gap = now - window.pickerLastContentYEventTime
-                                window.pickerContentYEvents += 1
-                                window.pickerMaxContentYEventDelta = Math.max(window.pickerMaxContentYEventDelta, delta)
-                                window.pickerMaxContentYEventGapMs = Math.max(window.pickerMaxContentYEventGapMs, gap)
-                                window.pickerLastContentYEventValue = contentY
-                                window.pickerLastContentYEventTime = now
-                            }
-                        }
-                        ScrollBar.vertical: ScrollBar {
-                            id: multiEdgePickerScrollBar
-                            policy: ScrollBar.AlwaysOn
-                            interactive: true
-                            minimumSize: 0.10
-                            width: 24
-                            z: 20
-                            LayoutMirroring.enabled: false
-                            onPositionChanged: {
-                                if (multiEdgePickerDialog.visible && pressed) {
-                                    const now = Date.now()
-                                    const delta = Math.abs(position - window.pickerLastBarPosition)
-                                    const gap = now - window.pickerLastBarEventTime
-                                    window.pickerBarPositionEvents += 1
-                                    window.pickerMaxBarPositionDelta = Math.max(window.pickerMaxBarPositionDelta, delta)
-                                    window.pickerMaxBarEventGapMs = Math.max(window.pickerMaxBarEventGapMs, gap)
-                                    window.pickerLastBarPosition = position
-                                    window.pickerLastBarEventTime = now
-                                }
-                            }
-                            // Observe touch on the ScrollBar itself, not through
-                            // a transparent overlay above it. This keeps the
-                            // native ScrollBar as the actual hit-test target.
-                            PointHandler {
-                                id: multiEdgePickerPointerHandler
-                                acceptedDevices: PointerDevice.TouchScreen | PointerDevice.TouchPad
-                                acceptedButtons: Qt.NoButton
-                            }
-                            background: Rectangle {
-                                radius: width / 2
-                                color: "#10161D"
-                                opacity: 0.78
-                            }
-                            contentItem: Rectangle {
-                                radius: width / 2
-                                color: multiEdgePickerScrollBar.pressed ? window.gold : "#AEB8C2"
-                                opacity: multiEdgePickerScrollBar.pressed ? 1.0 : 0.92
-                            }
-                        }
+
                         delegate: ItemDelegate {
                             required property int index
                             readonly property bool selected: window.multiEdgeSelection.indexOf(index) >= 0
                             readonly property bool canSelect: selected || window.multiEdgeSelection.length < 12
-                            width: ListView.view.width - multiEdgePickerScrollBar.width
+                            width: ListView.view.width
                             height: 42
                             enabled: canSelect
                             highlighted: selected
