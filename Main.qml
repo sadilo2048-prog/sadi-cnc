@@ -67,7 +67,7 @@ ApplicationWindow {
             : "سلامت ساختاری: اتصال STEP، نمایشگر و فهرست از نظر شمارش سازگار است.")
         for (let i = 0; i < problems.length; ++i)
             checks.push((i + 1) + ". " + problems[i])
-        edgeDiagnosticReport = checks.join("\\n")
+        edgeDiagnosticReport = checks.join("\n")
     }
 
     function repairEdgeSelection() {
@@ -2482,6 +2482,7 @@ ApplicationWindow {
                         runEdgeDiagnostics()
                     }
                 }
+            }
             Button {
                 text: "بازسازی اتصال انتخاب لبه"
                 Layout.fillWidth: true
