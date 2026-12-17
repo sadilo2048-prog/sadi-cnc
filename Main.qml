@@ -44,7 +44,7 @@ ApplicationWindow {
         const snapshot = meshView.diagnosticSnapshot()
         const importedCount = stepImporter.edgeCount
         const meshEdgeCount = meshView.edgeCount
-        const pickerCount = multiEdgePickerModel.count
+        const pickerCount = edgeSelectionModel.count
         const checks = []
         checks.push("عیب‌یاب انتخاب لبه — Sadi CNC")
         checks.push("مدل STEP بارگذاری شده: " + (stepImporter.loaded ? "بله" : "خیر"))
@@ -157,15 +157,15 @@ ApplicationWindow {
     }
 
     function initializeMultiEdgePickerModel() {
-        // Rebuild on every open so the visible list can never retain an
-        // empty or stale model after STEP import / dialog lifecycle changes.
-        const selectedIndexes = ({})
-        for (let i = 0; i < multiEdgeSelection.length; ++i)
-            selectedIndexes[multiEdgeSelection[i]] = true
+        // One bounded model reset before opening the dialog; never rebuild rows
+        // from onOpened or from the scroll/tap path.
+        edgeSelectionModel.resetForEdges(meshView.edgeCount, multiEdgeSelection)
+    }
 
-        multiEdgePickerModel.clear()
-        for (let i = 0; i < meshView.edgeCount; ++i)
-            multiEdgePickerModel.append({ selected: selectedIndexes[i] === true })
+    function openMultiEdgePicker() {
+        window.initializeMultiEdgePickerModel()
+        window.calculateMultiEdgeAfterClose = false
+        multiEdgePickerDialog.open()
     }
 
     function toggleMultiEdge(index, checked) {
@@ -182,8 +182,7 @@ ApplicationWindow {
         }
         next.sort(function(a, b) { return a - b })
         multiEdgeSelection = next
-        if (index < multiEdgePickerModel.count)
-            multiEdgePickerModel.setProperty(index, "selected", checked)
+        edgeSelectionModel.setSelected(index, checked)
         // A previous result no longer describes the edited selection.
         multiEdgeResults = []
         multiEdgeSummary = ""
@@ -290,11 +289,6 @@ ApplicationWindow {
 
     ListModel {
         id: projectsModel
-    }
-
-    // Per-row state prevents one selection from reevaluating every delegate.
-    ListModel {
-        id: multiEdgePickerModel
     }
 
     ListModel {
@@ -1171,10 +1165,7 @@ ApplicationWindow {
                 implicitHeight: 44
                 enabled: stepImporter.loaded && meshView.edgeCount >= 2
                 highlighted: multiEdgeSelection.length >= 2
-                onClicked: {
-                    window.initializeMultiEdgePickerModel()
-                    multiEdgePickerDialog.open()
-                }
+                onClicked: window.openMultiEdgePicker()
                 background: Rectangle {
                     radius: 10
                     color: "#202A25"
@@ -1376,9 +1367,6 @@ ApplicationWindow {
                 standardButtons: Dialog.NoButton
                 onOpened: {
                     window.calculateMultiEdgeAfterClose = false
-                    Qt.callLater(function() {
-                        window.initializeMultiEdgePickerModel()
-                    })
                 }
                 // Geometry calculations run only after the picker closes.
                 onClosed: {
@@ -1418,7 +1406,7 @@ ApplicationWindow {
                         cacheBuffer: 168
                         reuseItems: true
                         spacing: 2
-                        model: multiEdgePickerModel
+                        model: edgeSelectionModel
                         LayoutMirroring.enabled: false
                         ScrollBar.vertical: ScrollBar {
                             id: multiEdgePickerScrollBar
@@ -1440,7 +1428,7 @@ ApplicationWindow {
                             }
                         }
                         delegate: Rectangle {
-                            required property int index
+                            required property int edgeIndex
                             required property bool selected
                             width: ListView.view.width - multiEdgePickerScrollBar.width
                             height: 42
@@ -1454,7 +1442,7 @@ ApplicationWindow {
                                 anchors.right: parent.right
                                 anchors.rightMargin: 42
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: "لبه شماره " + (index + 1)
+                                text: "لبه شماره " + (edgeIndex + 1)
                                 color: selected ? window.gold : "#E8E9EA"
                                 font.pixelSize: 13
                                 elide: Text.ElideRight
@@ -1474,7 +1462,7 @@ ApplicationWindow {
                             // the ListView's vertical drag/flick gesture.
                             TapHandler {
                                 gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: window.toggleMultiEdge(index, !selected)
+                                onTapped: window.toggleMultiEdge(edgeIndex, !selected)
                             }
                         }
                     }
@@ -1962,7 +1950,7 @@ ApplicationWindow {
                             enabled: stepImporter.loaded && meshView.edgeCount >= 2
                             onClicked: {
                                 window.activeWorkspaceMenu = ""
-                                multiEdgePickerDialog.open()
+                                window.openMultiEdgePicker()
                             }
                         }
                         Button {
@@ -2544,7 +2532,7 @@ ApplicationWindow {
                 multiEdgeSelection = []
                 multiEdgeResults = []
                 multiEdgeSummary = ""
-                multiEdgePickerModel.clear()
+                edgeSelectionModel.resetForEdges(0, [])
                 meshView.setHighlightedEdges([])
                 // Attach imported geometry immediately; viewer setup must not depend
                 // on the separate project-metadata save succeeding.
