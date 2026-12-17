@@ -18,6 +18,8 @@ qt_add_executable(sadi-cnc
     MeshView.cpp
     StepImporter.h
     StepImporter.cpp
+    EdgeSelectionModel.h
+    EdgeSelectionModel.cpp
 )
 
 qt_add_qml_module(sadi-cnc
