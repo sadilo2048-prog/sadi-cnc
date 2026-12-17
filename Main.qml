@@ -1470,9 +1470,11 @@ ApplicationWindow {
                                 font.pixelSize: selected ? 16 : 13
                                 font.bold: selected
                             }
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: window.toggleMultiEdge(index, !selected)
+                            // TapHandler recognizes a tap without taking over
+                            // the ListView's vertical drag/flick gesture.
+                            TapHandler {
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                onTapped: window.toggleMultiEdge(index, !selected)
                             }
                         }
                     }
