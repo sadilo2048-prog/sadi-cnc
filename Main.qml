@@ -254,12 +254,11 @@ ApplicationWindow {
     }
 
     function restoreProjectModel(project) {
-        // A restored STEP model may have the same edge count as the previous
-        // one; force a fresh picker model rather than retaining stale rows.
+        // A restored STEP model starts with no edge selections.
         multiEdgeSelection = []
         multiEdgeResults = []
         multiEdgeSummary = ""
-        multiEdgePickerModel.clear()
+        edgeSelectionModel.resetForEdges(0, [])
         stepImporter.clearModel()
         meshView.clearMesh()
         viewerDialog.title = "نمایشگر سه‌بعدی"
