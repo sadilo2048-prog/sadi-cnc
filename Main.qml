@@ -37,278 +37,8 @@ ApplicationWindow {
     property string activeWorkspaceMenu: ""
     property string edgeDiagnosticReport: ""
     property string edgeDiagnosticCopyStatus: ""
-    property double eventLoopPreviousTick: Date.now()
-    property double eventLoopLastGapMs: 0
-    property double eventLoopMaxGapMs: 0
-    property int eventLoopStallCount: 0
-    property int pickerFrameSampleCount: 0
-    property real pickerFrameTotalMs: 0
-    property real pickerFrameMaxMs: 0
-    property int pickerFramesOver8Ms: 0
-    property int pickerFramesOver16Ms: 0
-    property int pickerFramesOver33Ms: 0
-    property real pickerLastContentY: 0
-    property real pickerMaxContentYDelta: 0
-    property int pickerScrollBarPressedFrames: 0
-    property int pickerListMovingFrames: 0
-    property int pickerContentYChangedFrames: 0
-    property int pickerBarPositionEvents: 0
-    property int pickerContentYEvents: 0
-    property real pickerLastBarPosition: 0
-    property double pickerLastBarEventTime: 0
-    property real pickerMaxBarPositionDelta: 0
-    property real pickerMaxBarEventGapMs: 0
-    property real pickerLastContentYEventValue: 0
-    property double pickerLastContentYEventTime: 0
-    property real pickerMaxContentYEventDelta: 0
-    property real pickerMaxContentYEventGapMs: 0
-    property var pickerRecentSamples: []
-    property int pickerPointerActiveFrames: 0
-    property int pickerPointerMovementFrames: 0
-    property real pickerLastPointerY: 0
-    property double pickerLastPointerMoveTime: 0
-    property double pickerMaxPointerMoveGapMs: 0
-    property real pickerMaxPointerYDelta: 0
-    property bool pickerPointerWasActive: false
-    property var pickerPointerSamples: []
-    property var pickerDiagnosticEvents: []
-    property int pickerPointerGrabEvents: 0
-    property int pickerPointerCancelEvents: 0
-    property int pickerListPointerActiveFrames: 0
-    property int pickerListPointerMovementFrames: 0
-    property real pickerListPointerLastY: 0
-    property double pickerListPointerLastMoveTime: 0
-    property real pickerListPointerMaxMoveGapMs: 0
-    property real pickerListPointerMaxDelta: 0
-    property int pickerThumbPointerFrames: 0
-    property int pickerListDragStarts: 0
-    property int pickerListMovementStarts: 0
-    property int pickerListFlickStarts: 0
-    property int pickerScrollBarPressStarts: 0
-    property int pickerScrollBarPressEnds: 0
-    property int pickerVisualPositionEvents: 0
-    property double pickerDiagnosticStartedAt: 0
-    property real pickerInitialContentY: 0
-    property real pickerFinalContentY: 0
-    property bool pickerDiagnosticReturnToReport: false
     property string camSetupStatus: ""
     property string toolLibraryStatus: ""
-
-    function recordPickerDiagnosticEvent(kind, detail) {
-        const now = Date.now()
-        const events = pickerDiagnosticEvents.slice()
-        events.push("+" + (pickerDiagnosticStartedAt > 0 ? now - pickerDiagnosticStartedAt : 0)
-                    + "ms " + kind + (detail ? " " + detail : ""))
-        if (events.length > 64)
-            events.shift()
-        pickerDiagnosticEvents = events
-    }
-
-    function pickerGrabTransitionName(transition) {
-        if (transition === PointerDevice.GrabPassive) return "PASSIVE_GRAB"
-        if (transition === PointerDevice.UngrabPassive) return "PASSIVE_RELEASE"
-        if (transition === PointerDevice.CancelGrabPassive) return "PASSIVE_CANCEL"
-        if (transition === PointerDevice.GrabExclusive) return "EXCLUSIVE_GRAB"
-        if (transition === PointerDevice.UngrabExclusive) return "EXCLUSIVE_RELEASE"
-        if (transition === PointerDevice.CancelGrabExclusive) return "EXCLUSIVE_CANCEL"
-        return "GRAB_" + transition
-    }
-
-    function recordPickerGrab(source, transition, point) {
-        pickerPointerGrabEvents += 1
-        const p = point && point.position ? point.position : Qt.point(0, 0)
-        const press = point && point.pressPosition ? point.pressPosition : Qt.point(0, 0)
-        const velocity = point && point.velocity ? point.velocity : Qt.point(0, 0)
-        recordPickerDiagnosticEvent(source + "_GRAB",
-                                    pickerGrabTransitionName(transition)
-                                    + " x=" + Number(p.x).toFixed(1)
-                                    + " y=" + Number(p.y).toFixed(1)
-                                    + " startY=" + Number(press.y).toFixed(1)
-                                    + " vy=" + Number(velocity.y).toFixed(1))
-    }
-
-    function resetUiLatencyDiagnostics() {
-        pickerDiagnosticStartedAt = Date.now()
-        pickerDiagnosticEvents = []
-        pickerPointerGrabEvents = 0
-        pickerPointerCancelEvents = 0
-        pickerListPointerActiveFrames = 0
-        pickerListPointerMovementFrames = 0
-        pickerListPointerLastY = 0
-        pickerListPointerLastMoveTime = 0
-        pickerListPointerMaxMoveGapMs = 0
-        pickerListPointerMaxDelta = 0
-        pickerThumbPointerFrames = 0
-        pickerListDragStarts = 0
-        pickerListMovementStarts = 0
-        pickerListFlickStarts = 0
-        pickerScrollBarPressStarts = 0
-        pickerScrollBarPressEnds = 0
-        pickerVisualPositionEvents = 0
-        pickerInitialContentY = multiEdgeOptionsList.contentY
-        pickerFinalContentY = multiEdgeOptionsList.contentY
-        recordPickerDiagnosticEvent("SESSION_START", "edges=" + meshView.edgeCount)
-        eventLoopPreviousTick = Date.now()
-        eventLoopLastGapMs = 0
-        eventLoopMaxGapMs = 0
-        eventLoopStallCount = 0
-        pickerFrameSampleCount = 0
-        pickerFrameTotalMs = 0
-        pickerFrameMaxMs = 0
-        pickerFramesOver8Ms = 0
-        pickerFramesOver16Ms = 0
-        pickerFramesOver33Ms = 0
-        pickerLastContentY = multiEdgeOptionsList.contentY
-        pickerMaxContentYDelta = 0
-        pickerScrollBarPressedFrames = 0
-        pickerListMovingFrames = 0
-        pickerContentYChangedFrames = 0
-        pickerBarPositionEvents = 0
-        pickerContentYEvents = 0
-        pickerLastBarPosition = multiEdgePickerScrollBar.position
-        pickerLastBarEventTime = Date.now()
-        pickerMaxBarPositionDelta = 0
-        pickerMaxBarEventGapMs = 0
-        pickerLastContentYEventValue = multiEdgeOptionsList.contentY
-        pickerLastContentYEventTime = Date.now()
-        pickerMaxContentYEventDelta = 0
-        pickerMaxContentYEventGapMs = 0
-        pickerRecentSamples = []
-        pickerPointerActiveFrames = 0
-        pickerPointerMovementFrames = 0
-        pickerLastPointerY = 0
-        pickerLastPointerMoveTime = 0
-        pickerMaxPointerMoveGapMs = 0
-        pickerMaxPointerYDelta = 0
-        pickerPointerWasActive = false
-        pickerPointerSamples = []
-    }
-
-    // Measures GUI event-loop scheduling gaps. A long gap during foreground
-    // scrolling indicates that the UI thread stopped servicing QML events.
-    Timer {
-        interval: 100
-        repeat: true
-        running: true
-        onTriggered: {
-            if (!multiEdgePickerDialog.visible)
-                return
-            const now = Date.now()
-            const gap = now - window.eventLoopPreviousTick
-            window.eventLoopPreviousTick = now
-            window.eventLoopLastGapMs = gap
-            if (gap > 180) {
-                window.eventLoopStallCount += 1
-                window.eventLoopMaxGapMs = Math.max(window.eventLoopMaxGapMs, gap)
-                window.recordPickerDiagnosticEvent("EVENT_LOOP_GAP", gap.toFixed(1) + "ms")
-            }
-        }
-    }
-
-    // Keep the frame sampler active while the picker is visible. A drag on
-    // the attached ScrollBar can change contentY without setting ListView.moving
-    // on every Qt/platform combination, so detect actual content displacement.
-    FrameAnimation {
-        running: multiEdgePickerDialog.visible
-        onTriggered: {
-            const currentY = multiEdgeOptionsList.contentY
-            const deltaY = Math.abs(currentY - window.pickerLastContentY)
-            const listMoving = multiEdgeOptionsList.moving
-            const barPressed = multiEdgePickerScrollBar.pressed
-            const pointerActive = multiEdgePickerPointerHandler.active
-            const listPointerActive = multiEdgeListPointerHandler.active
-            const thumbPointerActive = multiEdgeThumbPointerHandler.active
-            window.pickerLastContentY = currentY
-            window.pickerFinalContentY = currentY
-
-            if (listPointerActive) {
-                const now = Date.now()
-                const pointerY = multiEdgeListPointerHandler.point.position.y
-                const pointerDelta = Math.abs(pointerY - window.pickerListPointerLastY)
-                window.pickerListPointerActiveFrames += 1
-                if (window.pickerListPointerLastMoveTime === 0) {
-                    window.pickerListPointerLastY = pointerY
-                    window.pickerListPointerLastMoveTime = now
-                } else if (pointerDelta > 0.25) {
-                    const gap = now - window.pickerListPointerLastMoveTime
-                    window.pickerListPointerMovementFrames += 1
-                    window.pickerListPointerMaxMoveGapMs = Math.max(window.pickerListPointerMaxMoveGapMs, gap)
-                    window.pickerListPointerMaxDelta = Math.max(window.pickerListPointerMaxDelta, pointerDelta)
-                    window.pickerListPointerLastY = pointerY
-                    window.pickerListPointerLastMoveTime = now
-                }
-            }
-            if (thumbPointerActive)
-                window.pickerThumbPointerFrames += 1
-
-            // PointHandler passively observes the finger while the native
-            // ScrollBar keeps its normal exclusive drag handling.
-            if (pointerActive) {
-                const now = Date.now()
-                const pointerY = multiEdgePickerPointerHandler.point.position.y
-                const pointerDelta = Math.abs(pointerY - window.pickerLastPointerY)
-                window.pickerPointerActiveFrames += 1
-                if (!window.pickerPointerWasActive) {
-                    window.pickerLastPointerY = pointerY
-                    window.pickerLastPointerMoveTime = now
-                } else if (pointerDelta > 0.25) {
-                    const pointerGap = now - window.pickerLastPointerMoveTime
-                    window.pickerPointerMovementFrames += 1
-                    window.pickerMaxPointerMoveGapMs = Math.max(window.pickerMaxPointerMoveGapMs, pointerGap)
-                    window.pickerMaxPointerYDelta = Math.max(window.pickerMaxPointerYDelta, pointerDelta)
-                    window.pickerLastPointerY = pointerY
-                    window.pickerLastPointerMoveTime = now
-                    window.pickerPointerSamples.push(
-                        "t=" + now + ", fy=" + pointerY.toFixed(1)
-                        + ", vy=" + multiEdgePickerPointerHandler.point.velocity.y.toFixed(1)
-                        + ", bp=" + multiEdgePickerScrollBar.position.toFixed(4)
-                        + ", cy=" + currentY.toFixed(1)
-                        + ", pressed=" + (barPressed ? "1" : "0"))
-                    if (window.pickerPointerSamples.length > 24)
-                        window.pickerPointerSamples.shift()
-                }
-            } else if (window.pickerPointerWasActive) {
-                window.pickerPointerSamples.push("t=" + Date.now() + ", finger=RELEASE")
-                if (window.pickerPointerSamples.length > 24)
-                    window.pickerPointerSamples.shift()
-            }
-            window.pickerPointerWasActive = pointerActive
-
-            if (barPressed) {
-                window.pickerRecentSamples.push(
-                    "p=" + multiEdgePickerScrollBar.position.toFixed(4)
-                    + ", y=" + currentY.toFixed(1)
-                    + ", vp=" + multiEdgePickerScrollBar.visualPosition.toFixed(4))
-                if (window.pickerRecentSamples.length > 18)
-                    window.pickerRecentSamples.shift()
-            }
-
-            if (listMoving)
-                window.pickerListMovingFrames += 1
-            if (barPressed)
-                window.pickerScrollBarPressedFrames += 1
-            if (deltaY > 0.05)
-                window.pickerContentYChangedFrames += 1
-            window.pickerMaxContentYDelta = Math.max(window.pickerMaxContentYDelta, deltaY)
-
-            if (!listMoving && !barPressed && !listPointerActive && !pointerActive
-                    && !thumbPointerActive && deltaY <= 0.05)
-                return
-
-            const frameMs = frameTime * 1000
-            if (frameMs <= 0)
-                return
-            window.pickerFrameSampleCount += 1
-            window.pickerFrameTotalMs += frameMs
-            window.pickerFrameMaxMs = Math.max(window.pickerFrameMaxMs, frameMs)
-            if (frameMs > 8.3)
-                window.pickerFramesOver8Ms += 1
-            if (frameMs > 16.7)
-                window.pickerFramesOver16Ms += 1
-            if (frameMs > 33.3)
-                window.pickerFramesOver33Ms += 1
-        }
-    }
 
     function runEdgeDiagnostics() {
         const snapshot = meshView.diagnosticSnapshot()
@@ -318,134 +48,26 @@ ApplicationWindow {
         const checks = []
         checks.push("عیب‌یاب انتخاب لبه — Sadi CNC")
         checks.push("مدل STEP بارگذاری شده: " + (stepImporter.loaded ? "بله" : "خیر"))
-        const importerPathCount = stepImporter.meshEdges.length
         checks.push("تعداد لبه‌های توپولوژیک STEP: " + importedCount)
-        checks.push("تعداد مسیرهای آماده در خروجی STEP: " + importerPathCount)
         checks.push("تعداد مسیرهای لبه در نمایشگر: " + meshEdgeCount)
-        checks.push("تعداد نقاط مسیرهای لبه: " + snapshot.edgePointCount)
         checks.push("تعداد گزینه‌های فهرست: " + pickerCount)
+        checks.push("تعداد نقاط مسیرهای لبه: " + snapshot.edgePointCount)
         checks.push("حالت انتخاب لبه: " + (edgeSelectionMode ? "فعال" : "غیرفعال"))
-        checks.push("نمایش شماره لبه‌ها: " + (snapshot.showEdgeNumbers ? "فعال" : "غیرفعال"))
-        checks.push("برچسب‌های واقعاً رسم‌شده: " + snapshot.paintedEdgeLabelCount)
-        checks.push("دفعات رسم نمایشگر: " + snapshot.paintCount)
-        checks.push("تعداد مکث‌های Event Loop بالای ۵۰۰ms: " + eventLoopStallCount)
-        checks.push("آخرین فاصله اجرای تایمر: " + Math.round(eventLoopLastGapMs) + " ms")
-        checks.push("بیشترین مکث ثبت‌شده: " + Math.round(eventLoopMaxGapMs) + " ms")
-        checks.push("فریم‌های نمونه‌برداری‌شده هنگام حرکت فهرست: " + pickerFrameSampleCount)
-        checks.push("میانگین زمان فریم: " + (pickerFrameSampleCount > 0 ? (pickerFrameTotalMs / pickerFrameSampleCount).toFixed(1) : "—") + " ms")
-        checks.push("بیشترین فاصله بین فریم‌ها: " + pickerFrameMaxMs.toFixed(1) + " ms")
-        checks.push("فریم‌های بالاتر از 8.3 / 16.7 / 33.3 ms: " + pickerFramesOver8Ms + " / " + pickerFramesOver16Ms + " / " + pickerFramesOver33Ms)
-        checks.push("فریم‌های هنگام فشردن نوار عمودی: " + pickerScrollBarPressedFrames)
-        checks.push("فریم‌های با وضعیت ListView.moving: " + pickerListMovingFrames)
-        checks.push("فریم‌های دارای تغییر contentY: " + pickerContentYChangedFrames)
-        checks.push("بیشترین جابه‌جایی contentY بین دو فریم: " + pickerMaxContentYDelta.toFixed(2))
-        checks.push("مقدار فعلی contentY: " + multiEdgeOptionsList.contentY.toFixed(2))
-        checks.push("ScrollBar position / visualPosition / size: "
-                    + multiEdgePickerScrollBar.position.toFixed(4) + " / "
-                    + multiEdgePickerScrollBar.visualPosition.toFixed(4) + " / "
-                    + multiEdgePickerScrollBar.size.toFixed(4))
-        checks.push("ListView contentY / contentHeight / height / originY: "
-                    + multiEdgeOptionsList.contentY.toFixed(2) + " / "
-                    + multiEdgeOptionsList.contentHeight.toFixed(2) + " / "
-                    + multiEdgeOptionsList.height.toFixed(2) + " / "
-                    + multiEdgeOptionsList.originY.toFixed(2))
-        checks.push("visibleArea yPosition / heightRatio: "
-                    + multiEdgeOptionsList.visibleArea.yPosition.toFixed(4) + " / "
-                    + multiEdgeOptionsList.visibleArea.heightRatio.toFixed(4))
-        checks.push("تعداد رویدادهای ScrollBar.position هنگام لمس: " + pickerBarPositionEvents)
-        checks.push("بیشترین تغییر position در یک رویداد: " + pickerMaxBarPositionDelta.toFixed(5))
-        checks.push("بیشترین فاصله زمانی رویدادهای position: " + pickerMaxBarEventGapMs.toFixed(1) + " ms")
-        checks.push("تعداد رویدادهای contentY هنگام لمس: " + pickerContentYEvents)
-        checks.push("بیشترین تغییر contentY در یک رویداد: " + pickerMaxContentYEventDelta.toFixed(2) + " px")
-        checks.push("بیشترین فاصله زمانی رویدادهای contentY: " + pickerMaxContentYEventGapMs.toFixed(1) + " ms")
-        checks.push("PointHandler فعال هنگام بررسی: " + (multiEdgePickerPointerHandler.active ? "بله" : "خیر"))
-        checks.push("فریم‌های مشاهده‌شده با لمس فعال: " + pickerPointerActiveFrames)
-        checks.push("فریم‌های دارای تغییر مختصات انگشت: " + pickerPointerMovementFrames)
-        checks.push("بیشترین فاصله بین تغییرات مشاهده‌شده انگشت: " + pickerMaxPointerMoveGapMs.toFixed(1) + " ms")
-        checks.push("بیشترین جابه‌جایی Y انگشت بین نمونه‌ها: " + pickerMaxPointerYDelta.toFixed(2) + " px")
-        checks.push("نمونه‌های انگشت/نوار/محتوا: " + pickerPointerSamples.join(" | "))
-        checks.push("نمونه‌های آخر position/contentY: " + pickerRecentSamples.join(" | "))
-        checks.push("رویدادهای تغییر مالکیت/لغو لمس: " + pickerPointerGrabEvents + " / " + pickerPointerCancelEvents)
-        checks.push("حرکت انگشت روی سطح فهرست: " + pickerListPointerMovementFrames
-                    + " نمونه؛ بیشترین فاصله " + pickerListPointerMaxMoveGapMs.toFixed(1) + " ms")
-        checks.push("لمس ناحیه thumb: " + pickerThumbPointerFrames + " فریم")
-        checks.push("شروع Drag / حرکت / Flick فهرست: " + pickerListDragStarts + " / "
-                    + pickerListMovementStarts + " / " + pickerListFlickStarts)
-        checks.push("فشار نوار اسکرول شروع/پایان: " + pickerScrollBarPressStarts + " / " + pickerScrollBarPressEnds)
-        checks.push("رویدادهای visualPosition: " + pickerVisualPositionEvents)
-        checks.push("تغییر contentY کل جلسه: " + (pickerFinalContentY - pickerInitialContentY).toFixed(2) + " px")
-        checks.push("مدت جلسه: " + (pickerDiagnosticStartedAt > 0 ? Date.now() - pickerDiagnosticStartedAt : 0) + " ms")
-        checks.push("ردیابی رویدادها (آخرین 24): " + pickerDiagnosticEvents.slice(-24).join(" | "))
-        checks.push("اندازه سطح رسم: " + snapshot.paintWidth + " × " + snapshot.paintHeight)
-
+        checks.push("برچسب‌های رسم‌شده: " + snapshot.paintedEdgeLabelCount)
         const problems = []
-        if (!stepImporter.loaded)
-            problems.push("فایل STEP بارگذاری نشده است.")
-        if (importedCount === 0)
-            problems.push("از فایل STEP هیچ لبه قابل استفاده‌ای استخراج نشده است.")
-        if (!snapshot.hasModel)
-            problems.push("مش سه‌بعدی به نمایشگر تحویل نشده است.")
-        if (meshEdgeCount !== importedCount)
-            problems.push("تعداد لبه‌های واردشده و نمایشگر یکسان نیست.")
-        if (pickerCount !== meshEdgeCount)
-            problems.push("فهرست شماره لبه‌ها با تعداد لبه‌های نمایشگر هماهنگ نیست.")
-        if (!edgeSelectionMode)
-            problems.push("حالت انتخاب لبه فعال نیست.")
-        // Edge labels are intentionally disabled to keep the model readable;
-        // edge count and picker synchronization are the relevant checks.
-        if (snapshot.paintWidth < 2 || snapshot.paintHeight < 2)
-            problems.push("سطح رسم سه‌بعدی اندازه معتبر ندارد.")
-
-        const fingerMoved = pickerListPointerMovementFrames > 0
-                            || pickerPointerMovementFrames > 0
-                            || pickerListPointerMaxDelta > 4
-                            || pickerMaxPointerYDelta > 4
-        const contentMoved = pickerContentYChangedFrames > 0
-                             || Math.abs(pickerFinalContentY - pickerInitialContentY) > 1
-        const listClaimedDrag = pickerListDragStarts > 0 || pickerListMovementStarts > 0
-                                || pickerListMovingFrames > 0
-        const thumbClaimedDrag = pickerScrollBarPressStarts > 0 || pickerScrollBarPressedFrames > 0
-        const framePressure = pickerFramesOver33Ms > 0 || pickerFrameMaxMs > 33.3
-                              || eventLoopStallCount > 0
-        let scrollDiagnosis = ""
-        let confidence = "کم"
-        if (pickerPointerGrabEvents === 0 && pickerListPointerActiveFrames === 0
-                && pickerPointerActiveFrames === 0) {
-            scrollDiagnosis = "داده ورودی لمسی کافی ثبت نشده؛ از این جلسه نمی‌توان درباره علت اسکرول نتیجه گرفت."
-        } else if (!fingerMoved) {
-            scrollDiagnosis = "لمس دیده شده، اما جابه‌جایی معنی‌دار انگشت ثبت نشده؛ آزمون برای تشخیص Drag کافی نیست."
-        } else if (!contentMoved && thumbClaimedDrag) {
-            scrollDiagnosis = "نوار اسکرول وارد حالت فشرده شده، اما محتوای فهرست جابه‌جا نشده؛ مسیر اتصال ScrollBar به ListView مشکوک است."
-            confidence = "متوسط"
-        } else if (!contentMoved && listClaimedDrag) {
-            scrollDiagnosis = "ListView حرکت/Drag را پذیرفته، اما contentY تغییر مؤثر نکرده؛ محدوده حرکت، اندازه محتوا یا قیدهای Flickable باید بررسی شوند."
-            confidence = "متوسط"
-        } else if (!contentMoved) {
-            scrollDiagnosis = "حرکت انگشت ثبت شده، اما نه ListView وارد Drag شده و نه ScrollBar فشرده شده است؛ مسیر hit-test، مالکیت Gesture یا آستانه Drag محتمل‌ترین لایه مشکل است."
-            confidence = "متوسط"
-        } else if (framePressure) {
-            scrollDiagnosis = "contentY جابه‌جا شده، اما فشار فریم/وقفه رابط نیز ثبت شده؛ مشکل بیشتر در زمان‌بندی فریم یا اجرای رابط است تا دریافت لمس."
-            confidence = "متوسط"
-        } else {
-            scrollDiagnosis = "در این جلسه جابه‌جایی واقعی contentY ثبت شد و مکث شدید فریم دیده نشد؛ خرابی اسکرول در این نمونه بازتولید نشد."
-            confidence = "متوسط"
-        }
-
+        if (!stepImporter.loaded) problems.push("فایل STEP بارگذاری نشده است.")
+        if (importedCount <= 0) problems.push("از فایل STEP هیچ لبه‌ای استخراج نشده است.")
+        if (!snapshot.hasModel) problems.push("مش سه‌بعدی به نمایشگر تحویل نشده است.")
+        if (meshEdgeCount !== importedCount) problems.push("تعداد لبه‌های واردشده و نمایشگر یکسان نیست.")
+        if (pickerCount !== meshEdgeCount) problems.push("فهرست شماره لبه‌ها با تعداد لبه‌های نمایشگر هماهنگ نیست.")
+        if (snapshot.paintWidth < 2 || snapshot.paintHeight < 2) problems.push("سطح رسم سه‌بعدی اندازه معتبر ندارد.")
         checks.push("")
-        checks.push("تحلیل هوشمند اسکرول:")
-        checks.push("نتیجه: " + scrollDiagnosis)
-        checks.push("اطمینان تشخیص: " + confidence)
-        checks.push("تفکیک شواهد: انگشت متحرک=" + (fingerMoved ? "بله" : "خیر")
-                    + "؛ Drag فهرست=" + (listClaimedDrag ? "بله" : "خیر")
-                    + "؛ Press نوار=" + (thumbClaimedDrag ? "بله" : "خیر")
-                    + "؛ contentY=" + (contentMoved ? "تغییر کرد" : "بدون تغییر")
-                    + "؛ فشار فریم=" + (framePressure ? "بله" : "خیر"))
-        checks.push("نکته: PointHandler ناظر غیراختصاصی لمس است؛ مالکیت سایر کنترل‌ها از وضعیت Drag فهرست و Press نوار استنباط می‌شود، نه حدس.")
-        checks.push("")
-        checks.push(problems.length ? "سلامت ساختاری: " + problems.length + " مورد نیازمند بررسی" : "سلامت ساختاری: اتصال STEP و فهرست از نظر شمارش سازگار است.")
+        checks.push(problems.length
+            ? "سلامت ساختاری: " + problems.length + " مورد نیازمند بررسی"
+            : "سلامت ساختاری: اتصال STEP، نمایشگر و فهرست از نظر شمارش سازگار است.")
         for (let i = 0; i < problems.length; ++i)
             checks.push((i + 1) + ". " + problems[i])
-        edgeDiagnosticReport = checks.join("\n")
+        edgeDiagnosticReport = checks.join("\\n")
     }
 
     function repairEdgeSelection() {
@@ -1752,25 +1374,12 @@ ApplicationWindow {
                 standardButtons: Dialog.NoButton
                 onOpened: {
                     window.calculateMultiEdgeAfterClose = false
-                    window.resetUiLatencyDiagnostics()
-                    window.pickerLastContentY = multiEdgeOptionsList.contentY
                 }
-                // Do not run geometry work while the picker is visible.
-                // Start only after the modal has fully closed and the UI has
-                // returned to the viewer event loop.
+                // Geometry calculations run only after the picker closes.
                 onClosed: {
-                    window.recordPickerDiagnosticEvent("SESSION_END",
-                        "contentY=" + multiEdgeOptionsList.contentY.toFixed(1))
                     if (window.calculateMultiEdgeAfterClose) {
                         window.calculateMultiEdgeAfterClose = false
                         Qt.callLater(window.calculateMultiEdgeMeasurements)
-                    }
-                    if (window.pickerDiagnosticReturnToReport) {
-                        window.pickerDiagnosticReturnToReport = false
-                        Qt.callLater(function() {
-                            window.runEdgeDiagnostics()
-                            edgeDiagnosticsDialog.open()
-                        })
                     }
                 }
                 contentItem: ColumnLayout {
@@ -1789,83 +1398,23 @@ ApplicationWindow {
                         color: window.gold
                         font.bold: true
                     }
-                    Item {
-                        id: multiEdgeListSurface
+                    ListView {
+                        id: multiEdgeOptionsList
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         Layout.minimumHeight: 150
                         Layout.preferredHeight: 360
-
-                        // Passive observer over the whole list surface; child
-                        // controls may still receive the exclusive gesture.
-                        PointHandler {
-                            id: multiEdgeListPointerHandler
-                            acceptedDevices: PointerDevice.TouchScreen | PointerDevice.TouchPad
-                            acceptedButtons: Qt.NoButton
-                            onGrabChanged: function(transition, point) {
-                                window.recordPickerGrab("LIST_SURFACE", transition, point)
-                            }
-                            onCanceled: function(point) {
-                                window.pickerPointerCancelEvents += 1
-                                window.recordPickerDiagnosticEvent("LIST_SURFACE_CANCELED",
-                                    "y=" + point.position.y.toFixed(1))
-                            }
-                        }
-
-                        ListView {
-                            id: multiEdgeOptionsList
-                            anchors.fill: parent
-                            clip: true
+                        clip: true
                         interactive: true
                         flickableDirection: Flickable.VerticalFlick
                         boundsBehavior: Flickable.StopAtBounds
                         maximumFlickVelocity: 6200
                         flickDeceleration: 2600
-                        cacheBuffer: 840
+                        cacheBuffer: 168
                         reuseItems: true
                         spacing: 2
                         model: meshView.edgeCount
                         LayoutMirroring.enabled: false
-                        onContentYChanged: {
-                            if (multiEdgePickerDialog.visible && Math.abs(contentY - window.pickerLastContentYEventValue) > 0.05) {
-                                const now = Date.now()
-                                const delta = Math.abs(contentY - window.pickerLastContentYEventValue)
-                                const gap = now - window.pickerLastContentYEventTime
-                                window.pickerContentYEvents += 1
-                                window.pickerMaxContentYEventDelta = Math.max(window.pickerMaxContentYEventDelta, delta)
-                                window.pickerMaxContentYEventGapMs = Math.max(window.pickerMaxContentYEventGapMs, gap)
-                                window.pickerLastContentYEventValue = contentY
-                                window.pickerLastContentYEventTime = now
-                                window.recordPickerDiagnosticEvent("CONTENT_Y",
-                                    "y=" + contentY.toFixed(1) + " delta=" + delta.toFixed(1))
-                            }
-                        }
-                        onMovementStarted: {
-                            if (multiEdgePickerDialog.visible) {
-                                window.pickerListMovementStarts += 1
-                                window.recordPickerDiagnosticEvent("LIST_MOVEMENT_START", "y=" + contentY.toFixed(1))
-                            }
-                        }
-                        onMovementEnded: {
-                            if (multiEdgePickerDialog.visible)
-                                window.recordPickerDiagnosticEvent("LIST_MOVEMENT_END", "y=" + contentY.toFixed(1))
-                        }
-                        onDraggingChanged: {
-                            if (multiEdgePickerDialog.visible && dragging) {
-                                window.pickerListDragStarts += 1
-                                window.recordPickerDiagnosticEvent("LIST_DRAG_START", "y=" + contentY.toFixed(1))
-                            }
-                        }
-                        onFlickStarted: {
-                            if (multiEdgePickerDialog.visible) {
-                                window.pickerListFlickStarts += 1
-                                window.recordPickerDiagnosticEvent("LIST_FLICK_START", "y=" + contentY.toFixed(1))
-                            }
-                        }
-                        onFlickEnded: {
-                            if (multiEdgePickerDialog.visible)
-                                window.recordPickerDiagnosticEvent("LIST_FLICK_END", "y=" + contentY.toFixed(1))
-                        }
                         ScrollBar.vertical: ScrollBar {
                             id: multiEdgePickerScrollBar
                             policy: ScrollBar.AlwaysOn
@@ -1874,53 +1423,6 @@ ApplicationWindow {
                             width: 24
                             z: 20
                             LayoutMirroring.enabled: false
-                            onPressedChanged: {
-                                if (multiEdgePickerDialog.visible) {
-                                    if (pressed) {
-                                        window.pickerScrollBarPressStarts += 1
-                                        window.recordPickerDiagnosticEvent("SCROLLBAR_PRESSED", "position=" + position.toFixed(4))
-                                    } else {
-                                        window.pickerScrollBarPressEnds += 1
-                                        window.recordPickerDiagnosticEvent("SCROLLBAR_RELEASED", "position=" + position.toFixed(4))
-                                    }
-                                }
-                            }
-                            onPositionChanged: {
-                                if (multiEdgePickerDialog.visible) {
-                                    const now = Date.now()
-                                    const delta = Math.abs(position - window.pickerLastBarPosition)
-                                    const gap = now - window.pickerLastBarEventTime
-                                    if (delta > 0.00001) {
-                                        window.pickerBarPositionEvents += 1
-                                        window.pickerMaxBarPositionDelta = Math.max(window.pickerMaxBarPositionDelta, delta)
-                                        window.pickerMaxBarEventGapMs = Math.max(window.pickerMaxBarEventGapMs, gap)
-                                        window.pickerLastBarPosition = position
-                                        window.pickerLastBarEventTime = now
-                                        window.recordPickerDiagnosticEvent("SCROLLBAR_POSITION",
-                                            "p=" + position.toFixed(4) + " vp=" + visualPosition.toFixed(4))
-                                    }
-                                }
-                            }
-                            onVisualPositionChanged: {
-                                if (multiEdgePickerDialog.visible)
-                                    window.pickerVisualPositionEvents += 1
-                            }
-                            // Observe touch on the ScrollBar itself, not through
-                            // a transparent overlay above it. This keeps the
-                            // native ScrollBar as the actual hit-test target.
-                            PointHandler {
-                                id: multiEdgePickerPointerHandler
-                                acceptedDevices: PointerDevice.TouchScreen | PointerDevice.TouchPad
-                                acceptedButtons: Qt.NoButton
-                                onGrabChanged: function(transition, point) {
-                                    window.recordPickerGrab("SCROLLBAR_TRACK", transition, point)
-                                }
-                                onCanceled: function(point) {
-                                    window.pickerPointerCancelEvents += 1
-                                    window.recordPickerDiagnosticEvent("SCROLLBAR_TRACK_CANCELED",
-                                        "y=" + point.position.y.toFixed(1))
-                                }
-                            }
                             background: Rectangle {
                                 radius: width / 2
                                 color: "#10161D"
@@ -1930,19 +1432,6 @@ ApplicationWindow {
                                 radius: width / 2
                                 color: multiEdgePickerScrollBar.pressed ? window.gold : "#AEB8C2"
                                 opacity: multiEdgePickerScrollBar.pressed ? 1.0 : 0.92
-                                PointHandler {
-                                    id: multiEdgeThumbPointerHandler
-                                    acceptedDevices: PointerDevice.TouchScreen | PointerDevice.TouchPad
-                                    acceptedButtons: Qt.NoButton
-                                    onGrabChanged: function(transition, point) {
-                                        window.recordPickerGrab("SCROLLBAR_THUMB", transition, point)
-                                    }
-                                    onCanceled: function(point) {
-                                        window.pickerPointerCancelEvents += 1
-                                        window.recordPickerDiagnosticEvent("SCROLLBAR_THUMB_CANCELED",
-                                            "y=" + point.position.y.toFixed(1))
-                                    }
-                                }
                             }
                         }
                         delegate: ItemDelegate {
@@ -1987,7 +1476,6 @@ ApplicationWindow {
                                 }
                             }
                         }
-                    }
                     }
                     RowLayout {
                         Layout.fillWidth: true
@@ -2994,18 +2482,6 @@ ApplicationWindow {
                         runEdgeDiagnostics()
                     }
                 }
-                Button {
-                    text: "آزمون تازه اسکرول"
-                    Layout.fillWidth: true
-                    highlighted: true
-                    onClicked: {
-                        edgeDiagnosticCopyStatus = ""
-                        window.pickerDiagnosticReturnToReport = true
-                        edgeDiagnosticsDialog.close()
-                        Qt.callLater(function() { multiEdgePickerDialog.open() })
-                    }
-                }
-            }
             Button {
                 text: "بازسازی اتصال انتخاب لبه"
                 Layout.fillWidth: true
@@ -3016,7 +2492,7 @@ ApplicationWindow {
             }
             Text {
                 Layout.fillWidth: true
-                text: "در آزمون تازه، فهرست را با انگشت بالا و پایین بکش و نوار سمت راست را هم یک‌بار جابه‌جا کن؛ سپس «بستن بدون محاسبه» را بزن. گزارش خودکار باز می‌شود."
+                text: "این گزارش فقط اتصال فایل STEP، نمایشگر سه‌بعدی و تعداد گزینه‌های فهرست را بررسی می‌کند."
                 color: window.muted
                 font.pixelSize: 10
                 wrapMode: Text.WordWrap
