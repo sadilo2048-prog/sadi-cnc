@@ -62,6 +62,19 @@ private slots:
         QCOMPARE(model.data(model.index(0, 0), EdgeSelectionModel::SelectedRole).toBool(), false);
     }
 
+    void handlesLargeSyntheticModels()
+    {
+        EdgeSelectionModel model;
+        model.resetForEdges(10000, {0, 4999, 9999});
+
+        QCOMPARE(model.rowCount(), 10000);
+        QCOMPARE(model.data(model.index(0, 0), EdgeSelectionModel::SelectedRole).toBool(), true);
+        QCOMPARE(model.data(model.index(4999, 0), EdgeSelectionModel::SelectedRole).toBool(), true);
+        QCOMPARE(model.data(model.index(9999, 0), EdgeSelectionModel::SelectedRole).toBool(), true);
+        QVERIFY(model.setSelected(5000, true));
+        QCOMPARE(model.data(model.index(5000, 0), EdgeSelectionModel::SelectedRole).toBool(), true);
+    }
+
     void resetToZeroClearsAllRows()
     {
         EdgeSelectionModel model;
