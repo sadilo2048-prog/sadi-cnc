@@ -1457,10 +1457,11 @@ ApplicationWindow {
                                 font.pixelSize: selected ? 16 : 13
                                 font.bold: selected
                             }
-                            // TapHandler recognizes a tap without taking over
-                            // the ListView's vertical drag/flick gesture.
+                            // Passive tap recognition lets ListView own vertical
+                            // drag/flick gestures. ReleaseWithinBounds takes an
+                            // exclusive grab on press and can block Flickable scrolling.
                             TapHandler {
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                gesturePolicy: TapHandler.DragThreshold
                                 onTapped: window.toggleMultiEdge(edgeIndex, !selected)
                             }
                         }
