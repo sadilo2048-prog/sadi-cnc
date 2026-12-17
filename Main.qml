@@ -185,6 +185,8 @@ ApplicationWindow {
         }
         next.sort(function(a, b) { return a - b })
         multiEdgeSelection = next
+        if (index < multiEdgePickerModel.count)
+            multiEdgePickerModel.setProperty(index, "selected", checked)
         // A previous result no longer describes the edited selection.
         multiEdgeResults = []
         multiEdgeSummary = ""
@@ -1172,7 +1174,10 @@ ApplicationWindow {
                 implicitHeight: 44
                 enabled: stepImporter.loaded && meshView.edgeCount >= 2
                 highlighted: multiEdgeSelection.length >= 2
-                onClicked: multiEdgePickerDialog.open()
+                onClicked: {
+                    window.initializeMultiEdgePickerModel()
+                    multiEdgePickerDialog.open()
+                }
                 background: Rectangle {
                     radius: 10
                     color: "#202A25"
@@ -1413,7 +1418,7 @@ ApplicationWindow {
                         cacheBuffer: 168
                         reuseItems: true
                         spacing: 2
-                        model: meshView.edgeCount
+                        model: multiEdgePickerModel
                         LayoutMirroring.enabled: false
                         ScrollBar.vertical: ScrollBar {
                             id: multiEdgePickerScrollBar
@@ -1436,11 +1441,9 @@ ApplicationWindow {
                         }
                         delegate: ItemDelegate {
                             required property int index
-                            readonly property bool selected: window.multiEdgeSelection.indexOf(index) >= 0
-                            readonly property bool canSelect: selected || window.multiEdgeSelection.length < 12
+                            required property bool selected
                             width: ListView.view.width - multiEdgePickerScrollBar.width
                             height: 42
-                            enabled: canSelect
                             highlighted: selected
                             padding: 0
                             onClicked: window.toggleMultiEdge(index, !selected)
@@ -1448,7 +1451,6 @@ ApplicationWindow {
                                 radius: 7
                                 color: selected ? "#343126" : "#182028"
                                 border.color: selected ? window.gold : window.line
-                                opacity: canSelect ? 1.0 : 0.48
                             }
                             contentItem: Item {
                                 Text {
