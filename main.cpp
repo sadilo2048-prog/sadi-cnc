@@ -8,6 +8,7 @@
 #include "ProjectStore.h"
 #include "MeshView.h"
 #include "StepImporter.h"
+#include "EdgeSelectionModel.h"
 
 #include <qqml.h>
 
@@ -25,9 +26,11 @@ int main(int argc, char *argv[])
 
     ProjectStore projectStore;
     StepImporter stepImporter;
+    EdgeSelectionModel edgeSelectionModel;
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("projectStore"), &projectStore);
     engine.rootContext()->setContextProperty(QStringLiteral("stepImporter"), &stepImporter);
+    engine.rootContext()->setContextProperty(QStringLiteral("edgeSelectionModel"), &edgeSelectionModel);
 
     const QUrl mainUrl(QStringLiteral("qrc:/qt/qml/SadiCNC/Main.qml"));
 
