@@ -44,7 +44,7 @@ ApplicationWindow {
         const snapshot = meshView.diagnosticSnapshot()
         const importedCount = stepImporter.edgeCount
         const meshEdgeCount = meshView.edgeCount
-        const pickerCount = edgeNumberPicker.count
+        const pickerCount = multiEdgePickerModel.count
         const checks = []
         checks.push("عیب‌یاب انتخاب لبه — Sadi CNC")
         checks.push("مدل STEP بارگذاری شده: " + (stepImporter.loaded ? "بله" : "خیر"))
@@ -157,11 +157,8 @@ ApplicationWindow {
     }
 
     function initializeMultiEdgePickerModel() {
-        // Row selection is kept in sync by toggleMultiEdge(). Do not scan
-        // thousands of model rows every time the dialog is reopened.
-        if (multiEdgePickerModel.count === meshView.edgeCount)
-            return
-
+        // Rebuild on every open so the visible list can never retain an
+        // empty or stale model after STEP import / dialog lifecycle changes.
         const selectedIndexes = ({})
         for (let i = 0; i < multiEdgeSelection.length; ++i)
             selectedIndexes[multiEdgeSelection[i]] = true
@@ -1379,6 +1376,9 @@ ApplicationWindow {
                 standardButtons: Dialog.NoButton
                 onOpened: {
                     window.calculateMultiEdgeAfterClose = false
+                    Qt.callLater(function() {
+                        window.initializeMultiEdgePickerModel()
+                    })
                 }
                 // Geometry calculations run only after the picker closes.
                 onClosed: {
