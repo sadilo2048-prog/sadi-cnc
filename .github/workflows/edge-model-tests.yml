@@ -1,0 +1,36 @@
+name: Edge Selection Model Tests
+
+on:
+  push:
+    branches: [ 'rebuild/**' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  edge-model-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4.4.1
+        with:
+          version: "6.9.3"
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+
+      - name: Configure model tests
+        run: cmake -S tests/edge-selection-model -B build-edge-model -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build model tests
+        run: cmake --build build-edge-model --parallel 2
+
+      - name: Run model tests
+        run: ctest --test-dir build-edge-model --output-on-failure
