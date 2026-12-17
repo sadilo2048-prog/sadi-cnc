@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [ main, 'fix/**', 'feature/**', 'experiment/**' ]
+    branches: [ main, 'fix/**', 'feature/**', 'experiment/**', 'rebuild/**' ]
   pull_request:
     branches: [ main, 'feature/occt-step-import' ]
   workflow_dispatch:
