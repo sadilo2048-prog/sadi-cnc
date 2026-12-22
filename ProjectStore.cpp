@@ -1,6 +1,7 @@
 #include "ProjectStore.h"
 
 #include <QDateTime>
+#include <QFileInfo>
 #include <QSettings>
 #include <QUuid>
 #include <algorithm>
@@ -30,6 +31,9 @@ QVariantMap ProjectStore::readProject(const QString &projectId) const
     project.insert(QStringLiteral("name"), settings.value(QStringLiteral("name")).toString());
     project.insert(QStringLiteral("createdAt"), settings.value(QStringLiteral("createdAt")).toString());
     project.insert(QStringLiteral("updatedAt"), settings.value(QStringLiteral("updatedAt")).toString());
+    project.insert(QStringLiteral("modelPath"), settings.value(QStringLiteral("modelPath")).toString());
+    project.insert(QStringLiteral("modelName"), settings.value(QStringLiteral("modelName")).toString());
+    project.insert(QStringLiteral("modelDimensions"), settings.value(QStringLiteral("modelDimensions")).toString());
 
     settings.endGroup();
     settings.endGroup();
@@ -115,6 +119,29 @@ bool ProjectStore::touchProject(const QString &projectId)
     QSettings settings;
     settings.beginGroup(QStringLiteral("projects"));
     settings.beginGroup(projectId);
+    settings.setValue(QStringLiteral("updatedAt"),
+                      QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+    settings.endGroup();
+    settings.endGroup();
+    settings.sync();
+    return settings.status() == QSettings::NoError;
+}
+
+bool ProjectStore::saveProjectModel(const QString &projectId, const QString &modelPath,
+                                    const QString &modelName, const QString &dimensions)
+{
+    if (projectId.trimmed().isEmpty() || modelPath.trimmed().isEmpty()
+        || modelName.trimmed().isEmpty() || !QFileInfo::exists(modelPath)
+        || readProject(projectId).isEmpty()) {
+        return false;
+    }
+
+    QSettings settings;
+    settings.beginGroup(QStringLiteral("projects"));
+    settings.beginGroup(projectId);
+    settings.setValue(QStringLiteral("modelPath"), modelPath);
+    settings.setValue(QStringLiteral("modelName"), modelName);
+    settings.setValue(QStringLiteral("modelDimensions"), dimensions);
     settings.setValue(QStringLiteral("updatedAt"),
                       QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
     settings.endGroup();

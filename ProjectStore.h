@@ -17,6 +17,8 @@ public:
     Q_INVOKABLE QVariantMap openProject(const QString &projectId) const;
     Q_INVOKABLE bool renameProject(const QString &projectId, const QString &name);
     Q_INVOKABLE bool touchProject(const QString &projectId);
+    Q_INVOKABLE bool saveProjectModel(const QString &projectId, const QString &modelPath,
+                                      const QString &modelName, const QString &dimensions);
 
 private:
     QVariantMap readProject(const QString &projectId) const;

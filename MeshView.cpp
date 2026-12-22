@@ -3,12 +3,14 @@
 #include <QPainter>
 #include <QPolygonF>
 #include <QLinearGradient>
+#include <QPainterPath>
 #include <QVector>
 #include <QtMath>
-#include <utility>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 
 namespace {
 struct Vec3 {
@@ -55,6 +57,13 @@ Vec3 normalized(const Vec3 &v)
         return {0.0, 0.0, 1.0};
     return {v.x / length, v.y / length, v.z / length};
 }
+
+struct MeshFace {
+    std::array<Vec3, 3> points;
+    qreal depth;
+    QColor color;
+    int triangleIndex;
+};
 }
 
 MeshView::MeshView(QQuickItem *parent)
@@ -121,12 +130,296 @@ void MeshView::resetView()
     emit viewChanged();
 }
 
+void MeshView::setMesh(const QVariantList &flatVertices)
+{
+    QVector<QVector3D> vertices;
+    vertices.reserve(flatVertices.size() / 3);
+    for (qsizetype i = 0; i + 2 < flatVertices.size(); i += 3) {
+        vertices.append(QVector3D(flatVertices.at(i).toFloat(),
+                                  flatVertices.at(i + 1).toFloat(),
+                                  flatVertices.at(i + 2).toFloat()));
+    }
+
+    if (vertices.size() < 3 || vertices.size() % 3 != 0)
+        return;
+
+    m_meshVertices = std::move(vertices);
+    m_selectedTriangle = -1;
+    m_selectedEdge = -1;
+    resetView();
+    emit modelChanged();
+}
+
+
+void MeshView::setEdges(const QVariantList &edgePolylines)
+{
+    m_edges.clear();
+    m_edges.reserve(edgePolylines.size());
+    for (const QVariant &edgeValue : edgePolylines) {
+        const QVariantList coordinates = edgeValue.toList();
+        QVector<QVector3D> points;
+        points.reserve(coordinates.size() / 3);
+        for (qsizetype i = 0; i + 2 < coordinates.size(); i += 3) {
+            points.append(QVector3D(coordinates.at(i).toFloat(),
+                                    coordinates.at(i + 1).toFloat(),
+                                    coordinates.at(i + 2).toFloat()));
+        }
+        if (points.size() >= 2)
+            m_edges.append(std::move(points));
+    }
+    m_selectedEdge = -1;
+    update();
+    emit modelChanged();
+    emit selectionChanged();
+}
+
+void MeshView::clearMesh()
+{
+    if (m_meshVertices.isEmpty())
+        return;
+    m_meshVertices.clear();
+    m_edges.clear();
+    m_selectedTriangle = -1;
+    m_selectedEdge = -1;
+    update();
+    emit modelChanged();
+}
+
+void MeshView::setSelectedTriangle(int index)
+{
+    const int count = m_meshVertices.size() / 3;
+    const int value = (index >= 0 && index < count) ? index : -1;
+    if (m_selectedTriangle == value) return;
+    m_selectedTriangle = value;
+    update();
+    emit selectionChanged();
+}
+
+void MeshView::setShowEdgeNumbers(bool value)
+{
+    if (m_showEdgeNumbers == value)
+        return;
+    m_showEdgeNumbers = value;
+    update();
+    emit selectionChanged();
+}
+
+void MeshView::setSelectedEdge(int index)
+{
+    const int value = (index >= 0 && index < m_edges.size()) ? index : -1;
+    if (m_selectedEdge == value)
+        return;
+    m_selectedEdge = value;
+    update();
+    emit selectionChanged();
+}
+
+QVariantMap MeshView::diagnosticSnapshot() const
+{
+    return {
+        {QStringLiteral("hasModel"), hasModel()},
+        {QStringLiteral("meshVertexCount"), m_meshVertices.size()},
+        {QStringLiteral("edgeCount"), m_edges.size()},
+        {QStringLiteral("edgePointCount"), edgePointCount()},
+        {QStringLiteral("showEdgeNumbers"), m_showEdgeNumbers},
+        {QStringLiteral("selectedEdge"), m_selectedEdge},
+        {QStringLiteral("paintedEdgeLabelCount"), m_paintedEdgeLabelCount},
+        {QStringLiteral("paintCount"), m_paintCount},
+        {QStringLiteral("paintWidth"), m_lastPaintWidth},
+        {QStringLiteral("paintHeight"), m_lastPaintHeight}
+    };
+}
+
+int MeshView::pickEdgeAt(qreal x, qreal y)
+{
+    if (m_meshVertices.isEmpty() || m_edges.isEmpty() || width() < 2 || height() < 2) {
+        setSelectedEdge(-1);
+        return -1;
+    }
+
+    // Rebuild the same model normalization and camera transform used by paint().
+    QVector3D lo = m_meshVertices.first(), hi = lo;
+    for (const QVector3D &point : m_meshVertices) {
+        lo.setX(std::min(lo.x(), point.x()));
+        lo.setY(std::min(lo.y(), point.y()));
+        lo.setZ(std::min(lo.z(), point.z()));
+        hi.setX(std::max(hi.x(), point.x()));
+        hi.setY(std::max(hi.y(), point.y()));
+        hi.setZ(std::max(hi.z(), point.z()));
+    }
+
+    const QVector3D midpoint = (lo + hi) * 0.5f;
+    const QVector3D extent = hi - lo;
+    const qreal largest = std::max<qreal>(
+        0.001, std::max({qreal(extent.x()), qreal(extent.y()), qreal(extent.z())}));
+    const qreal fitScale = 2.5 / largest;
+    const qreal screenScale = std::min(width(), height()) * 0.92 * m_zoomFactor;
+    const QPointF screenCenter(width() * 0.5 + m_panX, height() * 0.49 + m_panY);
+
+    auto toCamera = [&](const QVector3D &point) {
+        const QVector3D normalizedPoint = (point - midpoint) * float(fitScale);
+        return rotatePoint({normalizedPoint.x(), normalizedPoint.y(), normalizedPoint.z()},
+                           m_rotationX, m_rotationY);
+    };
+
+    // Invert the perspective camera into a 3D ray through the touched pixel.
+    const Vec3 rayOrigin{0.0, 0.0, 5.2};
+    const Vec3 rayDirection = normalized({
+        (x - screenCenter.x()) / screenScale,
+        -(y - screenCenter.y()) / screenScale,
+        -1.0
+    });
+
+    auto rayTriangleHit = [&](const Vec3 &a, const Vec3 &b, const Vec3 &c, qreal *hitT) {
+        const Vec3 ab = subtract(b, a);
+        const Vec3 ac = subtract(c, a);
+        const Vec3 p = cross(rayDirection, ac);
+        const qreal determinant = dot(ab, p);
+        if (qAbs(determinant) < 1e-9)
+            return false;
+
+        const qreal inverseDeterminant = 1.0 / determinant;
+        const Vec3 fromA = subtract(rayOrigin, a);
+        const qreal u = dot(fromA, p) * inverseDeterminant;
+        if (u < 0.0 || u > 1.0)
+            return false;
+
+        const Vec3 q = cross(fromA, ab);
+        const qreal v = dot(rayDirection, q) * inverseDeterminant;
+        if (v < 0.0 || u + v > 1.0)
+            return false;
+
+        const qreal t = dot(ac, q) * inverseDeterminant;
+        if (t <= 0.0)
+            return false;
+        *hitT = t;
+        return true;
+    };
+
+    // Find the first actual surface hit. This prevents a hidden back-side edge
+    // from winning merely because its 2D projection is close to the finger.
+    qreal firstSurfaceHit = std::numeric_limits<qreal>::max();
+    for (qsizetype i = 0; i + 2 < m_meshVertices.size(); i += 3) {
+        const Vec3 a = toCamera(m_meshVertices.at(i));
+        const Vec3 b = toCamera(m_meshVertices.at(i + 1));
+        const Vec3 c = toCamera(m_meshVertices.at(i + 2));
+        qreal hitT = 0.0;
+        if (rayTriangleHit(a, b, c, &hitT))
+            firstSurfaceHit = std::min(firstSurfaceHit, hitT);
+    }
+
+    const qreal touchRadiusPixels = 36.0;
+    qreal bestScore = std::numeric_limits<qreal>::max();
+    int selected = -1;
+
+    for (int edgeIndex = 0; edgeIndex < m_edges.size(); ++edgeIndex) {
+        const auto &points = m_edges.at(edgeIndex);
+        for (qsizetype i = 0; i + 1 < points.size(); ++i) {
+            const Vec3 a = toCamera(points.at(i));
+            const Vec3 b = toCamera(points.at(i + 1));
+            const Vec3 segment = subtract(b, a);
+            const Vec3 fromOrigin = subtract(rayOrigin, a);
+            const qreal segmentLengthSquared = dot(segment, segment);
+            if (segmentLengthSquared < 1e-12)
+                continue;
+
+            const qreal raySegmentDot = dot(rayDirection, segment);
+            const qreal rayOriginDot = dot(rayDirection, fromOrigin);
+            const qreal segmentOriginDot = dot(segment, fromOrigin);
+            const qreal denominator = segmentLengthSquared - raySegmentDot * raySegmentDot;
+
+            qreal segmentT = 0.0;
+            if (qAbs(denominator) > 1e-12) {
+                segmentT = (segmentOriginDot - raySegmentDot * rayOriginDot) / denominator;
+            } else {
+                segmentT = segmentOriginDot / segmentLengthSquared;
+            }
+            segmentT = qBound<qreal>(0.0, segmentT, 1.0);
+
+            const Vec3 closestOnSegment{
+                a.x + segment.x * segmentT,
+                a.y + segment.y * segmentT,
+                a.z + segment.z * segmentT
+            };
+            const qreal rayT = std::max<qreal>(
+                0.0, dot(rayDirection, subtract(closestOnSegment, rayOrigin)));
+            const Vec3 closestOnRay{
+                rayOrigin.x + rayDirection.x * rayT,
+                rayOrigin.y + rayDirection.y * rayT,
+                rayOrigin.z + rayDirection.z * rayT
+            };
+            const Vec3 separation = subtract(closestOnSegment, closestOnRay);
+            const qreal distanceSquared = dot(separation, separation);
+
+            const qreal cameraDepth = std::max<qreal>(1.0, 5.2 - closestOnSegment.z);
+            const qreal touchRadiusWorld = touchRadiusPixels * cameraDepth / screenScale;
+            if (distanceSquared > touchRadiusWorld * touchRadiusWorld)
+                continue;
+
+            qreal depthPenalty = 0.0;
+            if (firstSurfaceHit < std::numeric_limits<qreal>::max()) {
+                const qreal depthDifference = qAbs(rayT - firstSurfaceHit);
+                const qreal visibleDepthTolerance = std::max<qreal>(0.035, touchRadiusWorld * 1.5);
+                if (depthDifference > visibleDepthTolerance)
+                    continue;
+                depthPenalty = depthDifference * depthDifference;
+            }
+
+            const qreal score = distanceSquared + depthPenalty;
+            if (score < bestScore) {
+                bestScore = score;
+                selected = edgeIndex;
+            }
+        }
+    }
+
+    setSelectedEdge(selected);
+    return selected;
+}
+
+int MeshView::pickTriangleAt(qreal x, qreal y)
+{
+    if (m_meshVertices.isEmpty() || width() < 2 || height() < 2) return -1;
+    QVector3D lo=m_meshVertices.first(), hi=lo;
+    for (const auto &p:m_meshVertices) {
+        lo.setX(std::min(lo.x(),p.x())); lo.setY(std::min(lo.y(),p.y())); lo.setZ(std::min(lo.z(),p.z()));
+        hi.setX(std::max(hi.x(),p.x())); hi.setY(std::max(hi.y(),p.y())); hi.setZ(std::max(hi.z(),p.z()));
+    }
+    const QVector3D mid=(lo+hi)*0.5f, ext=hi-lo;
+    const qreal largest=std::max<qreal>(0.001,std::max({qreal(ext.x()),qreal(ext.y()),qreal(ext.z())}));
+    const qreal fit=2.5/largest, scale=std::min(width(),height())*0.92*m_zoomFactor;
+    const QPointF center(width()*0.5+m_panX,height()*0.49+m_panY);
+    auto project=[&](const QVector3D &p,qreal *depth) {
+        const QVector3D n=(p-mid)*float(fit);
+        const Vec3 r=rotatePoint({n.x(),n.y(),n.z()},m_rotationX,m_rotationY);
+        *depth=std::max<qreal>(1.0,5.2-r.z);
+        return QPointF(center.x()+r.x*scale/ *depth,center.y()-r.y*scale/ *depth);
+    };
+    auto edge=[](const QPointF&a,const QPointF&b,const QPointF&p){return (p.x()-a.x())*(b.y()-a.y())-(p.y()-a.y())*(b.x()-a.x());};
+    const QPointF p(x,y); qreal nearest=std::numeric_limits<qreal>::max(); int found=-1;
+    for(qsizetype i=0;i+2<m_meshVertices.size();i+=3) {
+        qreal da,db,dc; const auto a=project(m_meshVertices[i],&da), b=project(m_meshVertices[i+1],&db), d=project(m_meshVertices[i+2],&dc);
+        const qreal area=edge(a,b,d); if(qAbs(area)<0.0001) continue;
+        const qreal wa=edge(b,d,p)/area, wb=edge(d,a,p)/area, wc=edge(a,b,p)/area;
+        if(wa>=-0.002 && wb>=-0.002 && wc>=-0.002) {
+            const qreal z=wa*da+wb*db+wc*dc;
+            if(z<nearest){nearest=z;found=int(i/3);}
+        }
+    }
+    setSelectedTriangle(found); return found;
+}
 void MeshView::paint(QPainter *painter)
 {
     const qreal w = width();
     const qreal h = height();
     if (w < 2.0 || h < 2.0)
         return;
+
+    ++m_paintCount;
+    m_lastPaintWidth = qRound(w);
+    m_lastPaintHeight = qRound(h);
+    int drawnEdgeLabels = 0;
+    QVector<QPair<QPointF, QString>> edgeLabels;
 
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, true);
@@ -150,7 +443,6 @@ void MeshView::paint(QPainter *painter)
                        center.y() - t.y * scale / depth);
     };
 
-    // Subtle ground grid for spatial orientation.
     QPen gridPen(QColor("#26313B"), 1.0);
     painter->setPen(gridPen);
     for (int i = -4; i <= 4; ++i) {
@@ -159,51 +451,137 @@ void MeshView::paint(QPainter *painter)
         painter->drawLine(project({-2.6, -1.12, v}), project({2.6, -1.12, v}));
     }
 
-    const std::array<Vec3, 8> vertices{{
-        {-1.25, -0.82, -0.95}, {1.25, -0.82, -0.95},
-        {1.25, 0.82, -0.95}, {-1.25, 0.82, -0.95},
-        {-1.25, -0.82, 0.95}, {1.25, -0.82, 0.95},
-        {1.25, 0.82, 0.95}, {-1.25, 0.82, 0.95}
-    }};
+    if (!m_meshVertices.isEmpty()) {
+        QVector3D minimum = m_meshVertices.first();
+        QVector3D maximum = m_meshVertices.first();
+        for (const QVector3D &point : m_meshVertices) {
+            minimum.setX(std::min(minimum.x(), point.x()));
+            minimum.setY(std::min(minimum.y(), point.y()));
+            minimum.setZ(std::min(minimum.z(), point.z()));
+            maximum.setX(std::max(maximum.x(), point.x()));
+            maximum.setY(std::max(maximum.y(), point.y()));
+            maximum.setZ(std::max(maximum.z(), point.z()));
+        }
 
-    struct Face {
-        std::array<int, 4> indices;
-        qreal depth;
-        QColor color;
-    };
+        const QVector3D midpoint = (minimum + maximum) * 0.5f;
+        const QVector3D extent = maximum - minimum;
+        const qreal largestExtent = std::max<qreal>(
+            0.001, std::max({qreal(extent.x()), qreal(extent.y()), qreal(extent.z())}));
+        const qreal fitScale = 2.5 / largestExtent;
+        const Vec3 light = normalized({-0.45, 0.8, 0.65});
 
-    const std::array<std::array<int, 4>, 6> faceIndices{{
-        {{0, 1, 2, 3}}, {{4, 7, 6, 5}}, {{0, 4, 5, 1}},
-        {{3, 2, 6, 7}}, {{0, 3, 7, 4}}, {{1, 5, 6, 2}}
-    }};
+        QVector<MeshFace> faces;
+        faces.reserve(m_meshVertices.size() / 3);
+        for (qsizetype i = 0; i + 2 < m_meshVertices.size(); i += 3) {
+            std::array<Vec3, 3> points;
+            for (int j = 0; j < 3; ++j) {
+                const QVector3D p = (m_meshVertices.at(i + j) - midpoint) * float(fitScale);
+                points[static_cast<size_t>(j)] = {p.x(), p.y(), p.z()};
+            }
 
-    QVector<Face> faces;
-    const Vec3 light = normalized({-0.45, 0.8, 0.65});
-    for (const auto &indices : faceIndices) {
-        const Vec3 a = transform(vertices[indices[0]]);
-        const Vec3 b = transform(vertices[indices[1]]);
-        const Vec3 c = transform(vertices[indices[2]]);
-        const Vec3 normal = normalized(cross(subtract(b, a), subtract(c, a)));
-        const qreal brightness = qBound<qreal>(0.22, 0.38 + std::abs(dot(normal, light)) * 0.62, 1.0);
-        const qreal averageDepth = (a.z + b.z + c.z + transform(vertices[indices[3]]).z) * 0.25;
-        QColor faceColor = QColor::fromRgbF(0.66 * brightness, 0.48 * brightness, 0.25 * brightness);
-        faces.append({indices, averageDepth, faceColor});
+            const Vec3 a = transform(points[0]);
+            const Vec3 b = transform(points[1]);
+            const Vec3 c = transform(points[2]);
+            const Vec3 normal = normalized(cross(subtract(b, a), subtract(c, a)));
+            const qreal brightness = qBound<qreal>(
+                0.20, 0.34 + std::abs(dot(normal, light)) * 0.66, 1.0);
+            const qreal depth = (a.z + b.z + c.z) / 3.0;
+            const QColor faceColor = QColor::fromRgbF(
+                0.66 * brightness, 0.49 * brightness, 0.27 * brightness);
+            faces.append({points, depth, faceColor, int(i / 3)});
+        }
+
+        std::sort(faces.begin(), faces.end(), [](const MeshFace &a, const MeshFace &b) {
+            return a.depth < b.depth;
+        });
+
+        painter->setBrush(Qt::NoBrush);
+        for (const MeshFace &face : faces) {
+            QPolygonF polygon;
+            for (const Vec3 &point : face.points)
+                polygon << project(point);
+            const bool selected = face.triangleIndex == m_selectedTriangle;
+            painter->setBrush(selected ? QColor("#E8B94F") : face.color);
+            painter->setPen(QPen(selected ? QColor("#FFF1C7") : QColor("#B9945D"), selected ? 2.0 : 0.55));
+            painter->drawPolygon(polygon);
+        }
+
+        auto projectEdgePoint = [&](const QVector3D &point) {
+            const QVector3D normalizedPoint = (point - midpoint) * float(fitScale);
+            return project({normalizedPoint.x(), normalizedPoint.y(), normalizedPoint.z()});
+        };
+        for (int edgeIndex = 0; edgeIndex < m_edges.size(); ++edgeIndex) {
+            const auto &points = m_edges.at(edgeIndex);
+            if (points.size() < 2)
+                continue;
+            QPainterPath edgePath;
+            edgePath.moveTo(projectEdgePoint(points.first()));
+            for (qsizetype i = 1; i < points.size(); ++i)
+                edgePath.lineTo(projectEdgePoint(points.at(i)));
+            const bool selected = edgeIndex == m_selectedEdge;
+            painter->setBrush(Qt::NoBrush);
+            painter->setPen(QPen(selected ? QColor("#FFF0B8")
+                                               : (m_showEdgeNumbers ? QColor("#F0C878") : QColor("#C9A66B")),
+                                 selected ? 3.2 : (m_showEdgeNumbers ? 1.25 : 0.75),
+                                 Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            painter->drawPath(edgePath);
+
+            if (m_showEdgeNumbers) {
+                ++drawnEdgeLabels;
+                const QVector3D labelPoint = points.at(points.size() / 2);
+                edgeLabels.append(qMakePair(projectEdgePoint(labelPoint),
+                                            QString::number(edgeIndex + 1)));
+            }
+        }
+    } else {
+        const std::array<Vec3, 8> vertices{{
+            {-1.25, -0.82, -0.95}, {1.25, -0.82, -0.95},
+            {1.25, 0.82, -0.95}, {-1.25, 0.82, -0.95},
+            {-1.25, -0.82, 0.95}, {1.25, -0.82, 0.95},
+            {1.25, 0.82, 0.95}, {-1.25, 0.82, 0.95}
+        }};
+
+        const std::array<std::array<int, 4>, 6> faceIndices{{
+            {{0, 1, 2, 3}}, {{4, 7, 6, 5}}, {{0, 4, 5, 1}},
+            {{3, 2, 6, 7}}, {{0, 3, 7, 4}}, {{1, 5, 6, 2}}
+        }};
+
+        struct CubeFace {
+            std::array<int, 4> indices;
+            qreal depth;
+            QColor color;
+        };
+
+        QVector<CubeFace> faces;
+        const Vec3 light = normalized({-0.45, 0.8, 0.65});
+        for (const auto &indices : faceIndices) {
+            const Vec3 a = transform(vertices[indices[0]]);
+            const Vec3 b = transform(vertices[indices[1]]);
+            const Vec3 c = transform(vertices[indices[2]]);
+            const Vec3 normal = normalized(cross(subtract(b, a), subtract(c, a)));
+            const qreal brightness = qBound<qreal>(
+                0.22, 0.38 + std::abs(dot(normal, light)) * 0.62, 1.0);
+            const qreal averageDepth =
+                (a.z + b.z + c.z + transform(vertices[indices[3]]).z) * 0.25;
+            const QColor faceColor = QColor::fromRgbF(
+                0.66 * brightness, 0.48 * brightness, 0.25 * brightness);
+            faces.append({indices, averageDepth, faceColor});
+        }
+
+        std::sort(faces.begin(), faces.end(), [](const CubeFace &a, const CubeFace &b) {
+            return a.depth < b.depth;
+        });
+
+        for (const CubeFace &face : faces) {
+            QPolygonF polygon;
+            for (int index : face.indices)
+                polygon << project(vertices[static_cast<size_t>(index)]);
+            painter->setBrush(face.color);
+            painter->setPen(QPen(QColor("#E3BD78"), 1.5));
+            painter->drawPolygon(polygon);
+        }
     }
 
-    std::sort(faces.begin(), faces.end(), [](const Face &a, const Face &b) {
-        return a.depth < b.depth;
-    });
-
-    for (const Face &face : faces) {
-        QPolygonF polygon;
-        for (int index : face.indices)
-            polygon << project(vertices[static_cast<size_t>(index)]);
-        painter->setBrush(face.color);
-        painter->setPen(QPen(QColor("#E3BD78"), 1.5));
-        painter->drawPolygon(polygon);
-    }
-
-    // Coordinate axes.
     const Vec3 origin{0, 0, 0};
     const std::array<std::pair<Vec3, QColor>, 3> axes{{
         {{1.75, 0, 0}, QColor("#E46B63")},
@@ -220,5 +598,35 @@ void MeshView::paint(QPainter *painter)
         painter->drawText(end + QPointF(5, -4), labels[i]);
     }
 
+    // Draw edge numbers last so axes and other overlays cannot cover them.
+    if (m_showEdgeNumbers) {
+        const QFont labelFont("Sans Serif", 10, QFont::Bold);
+        painter->setFont(labelFont);
+        for (const auto &entry : edgeLabels) {
+            const QString &label = entry.second;
+            const QSizeF labelSize(30.0, 25.0);
+            const qreal left = qBound<qreal>(
+                1.0, entry.first.x() - labelSize.width() * 0.5,
+                std::max<qreal>(1.0, w - labelSize.width() - 1.0));
+            const qreal top = qBound<qreal>(
+                1.0, entry.first.y() - labelSize.height() * 0.5,
+                std::max<qreal>(1.0, h - labelSize.height() - 1.0));
+            const QRectF labelRect(left, top, labelSize.width(), labelSize.height());
+            painter->setPen(QPen(QColor("#FFE2A6"), 1.6));
+            painter->setBrush(QColor(8, 12, 17, 245));
+            painter->drawRoundedRect(labelRect, 6.0, 6.0);
+            painter->setPen(QColor("#FFF7E6"));
+            painter->drawText(labelRect, Qt::AlignCenter, label);
+        }
+    }
+
     painter->restore();
+
+    const bool diagnosticValuesChanged =
+        m_paintedEdgeLabelCount != drawnEdgeLabels
+        || m_lastPaintWidth != qRound(w)
+        || m_lastPaintHeight != qRound(h);
+    m_paintedEdgeLabelCount = drawnEdgeLabels;
+    if (diagnosticValuesChanged || m_paintCount == 1)
+        emit diagnosticsChanged();
 }

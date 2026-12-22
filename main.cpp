@@ -5,6 +5,7 @@
 
 #include "ProjectStore.h"
 #include "MeshView.h"
+#include "StepImporter.h"
 
 #include <qqml.h>
 
@@ -18,8 +19,10 @@ int main(int argc, char *argv[])
     qmlRegisterType<MeshView>("SadiCNC", 1, 0, "MeshView");
 
     ProjectStore projectStore;
+    StepImporter stepImporter;
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("projectStore"), &projectStore);
+    engine.rootContext()->setContextProperty(QStringLiteral("stepImporter"), &stepImporter);
 
     const QUrl mainUrl(QStringLiteral("qrc:/qt/qml/SadiCNC/Main.qml"));
 
