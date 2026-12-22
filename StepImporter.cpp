@@ -238,7 +238,7 @@ bool StepImporter::importStep(const QUrl &sourceUrl)
         return false;
     }
 
-    BRepMesh_IncrementalMesh mesher(shape, 0.1, Standard_False, 0.35, Standard_True);
+    BRepMesh_IncrementalMesh mesher(shape, 0.1, false, 0.35, true);
     mesher.Perform();
     if (!mesher.IsDone()) {
         m_errorMessage = QStringLiteral("تبدیل هندسه STEP به مش سه‌بعدی ناموفق بود.");
@@ -247,7 +247,7 @@ bool StepImporter::importStep(const QUrl &sourceUrl)
     }
 
     Bnd_Box bounds;
-    BRepBndLib::Add(shape, bounds, Standard_True);
+    BRepBndLib::Add(shape, bounds, true);
     if (bounds.IsVoid()) {
         m_errorMessage = QStringLiteral("ابعاد هندسه قابل محاسبه نیست.");
         emit modelChanged();
@@ -428,7 +428,7 @@ QVariantMap StepImporter::faceInfoForTriangle(int triangleIndex) const
     GProp_GProps props;
     BRepGProp::SurfaceProperties(face, props);
     const gp_Pnt center = props.CentreOfMass();
-    BRepAdaptor_Surface surface(face, Standard_True);
+    BRepAdaptor_Surface surface(face, true);
     QString type;
     switch (surface.GetType()) {
     case GeomAbs_Plane: type = QStringLiteral("صفحه"); break;
