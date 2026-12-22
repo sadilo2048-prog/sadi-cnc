@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [ main, 'fix/**', 'feature/**', 'experiment/**' ]
+    branches: [ main, 'fix/**', 'feature/**', 'experiment/**', 'build/**' ]
   pull_request:
     branches: [ main, 'feature/occt-step-import' ]
   workflow_dispatch:
@@ -44,7 +44,7 @@ jobs:
           set -euo pipefail
           OCCT_RUN_ID="$(gh run list --workflow occt-android-build.yml --branch experiment/occt-android-build-refresh-2026-12-22 --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
           if [ -z "$OCCT_RUN_ID" ] || [ "$OCCT_RUN_ID" = "null" ]; then
-            echo "No successful OCCT Android build was found on main."
+            echo "No successful OCCT Android build was found on the configured experiment branch."
             exit 1
           fi
           echo "Using OCCT workflow run: $OCCT_RUN_ID"
