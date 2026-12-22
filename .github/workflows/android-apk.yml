@@ -42,9 +42,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          OCCT_RUN_ID="$(gh run list --workflow occt-android-build.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          OCCT_BRANCH="experiment/occt-android-build-refresh-2026-12-22"
+          OCCT_RUN_ID="$(gh run list --workflow occt-android-build.yml --branch "$OCCT_BRANCH" --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
           if [ -z "$OCCT_RUN_ID" ] || [ "$OCCT_RUN_ID" = "null" ]; then
-            echo "No successful OCCT Android build was found on main."
+            echo "No successful OCCT Android build was found on $OCCT_BRANCH."
             exit 1
           fi
           echo "Using OCCT workflow run: $OCCT_RUN_ID"
