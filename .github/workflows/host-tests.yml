@@ -1,0 +1,43 @@
+name: Host Tests
+
+on:
+  push:
+    branches:
+      - "rebuild/**"
+  pull_request:
+    branches:
+      - "rebuild/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Qt 6 desktop
+        uses: jurplel/install-qt-action@v4.4.1
+        with:
+          version: "6.8.3"
+          host: linux
+          target: desktop
+          arch: gcc_64
+          modules: "qtdeclarative"
+
+      - name: Configure
+        run: |
+          cmake -S . -B build-tests \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DBUILD_TESTING=ON
+
+      - name: Build application and tests
+        run: cmake --build build-tests --parallel 2
+
+      - name: Run tests
+        run: ctest --test-dir build-tests --output-on-failure
